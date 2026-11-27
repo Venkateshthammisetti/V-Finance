@@ -43,6 +43,8 @@ export interface LedgerSnapshotInput {
 export interface NetWorthAt {
   bankPaise: Paise;
   investmentsPaise: Paise;
+  /** Overpaid cards: the bank owes the user this money, so it counts as an asset. */
+  cardCreditPaise: Paise;
   liabilitiesPaise: Paise;
   netWorthPaise: Paise;
 }
@@ -68,6 +70,7 @@ export function netWorthAt(input: LedgerSnapshotInput, date: DateKey): NetWorthA
   const balances = computeBalances(accounts, cards, transactions);
   const bankPaise = [...balances.accounts.values()].reduce((sum, b) => sum + b.balancePaise, 0);
   const liabilitiesPaise = [...balances.cards.values()].reduce((sum, v) => sum + Math.max(v, 0), 0);
+  const cardCreditPaise = [...balances.cards.values()].reduce((sum, v) => sum + Math.max(-v, 0), 0);
 
   let investmentsPaise = 0;
   for (const h of input.holdings) {
@@ -80,7 +83,13 @@ export function netWorthAt(input: LedgerSnapshotInput, date: DateKey): NetWorthA
     ).currentValuePaise;
   }
 
-  return { bankPaise, investmentsPaise, liabilitiesPaise, netWorthPaise: bankPaise + investmentsPaise - liabilitiesPaise };
+  return {
+    bankPaise,
+    investmentsPaise,
+    cardCreditPaise,
+    liabilitiesPaise,
+    netWorthPaise: bankPaise + investmentsPaise + cardCreditPaise - liabilitiesPaise,
+  };
 }
 
 export interface MonthReport {

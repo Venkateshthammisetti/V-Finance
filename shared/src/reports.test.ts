@@ -44,9 +44,17 @@ describe('netWorthAt()', () => {
     expect(netWorthAt(input, '2026-12-31')).toEqual({
       bankPaise: rupees(1_60_892 + 55_000 + 75_000 - 15_500 - 20_000 - 7_000 - 25_000),
       investmentsPaise: rupees(5_12_500 + 7_000),
+      cardCreditPaise: 0,
       liabilitiesPaise: 0,
       netWorthPaise: rupees(6_48_392 + 94_500),
     });
+  });
+
+  it('counts an overpaid card as money owed back, not as a negative liability', () => {
+    const overpaid = { ...input, transactions: [tx({ id: 'p', type: 'card_payment', amountPaise: rupees(26_000), date: '2026-12-01', accountId: 'hdfc', creditCardId: 'card', category: 'card_payment' })] };
+    const nw = netWorthAt(overpaid, '2026-12-01')!;
+    expect(nw).toMatchObject({ liabilitiesPaise: 0, cardCreditPaise: rupees(1_000) });
+    expect(nw.netWorthPaise).toBe(rupees(6_48_392)); // paying a card, even too much, is net-worth neutral
   });
 
   it('picks up a later revaluation from its date', () => {

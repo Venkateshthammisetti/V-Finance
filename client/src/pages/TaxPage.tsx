@@ -1,7 +1,7 @@
 import { formatINR, formatMonth, formatPercentBp, parseRupees, parseYearMonthKey } from '@vfin/shared';
 import { taxSettingsSchema } from '@vfin/shared/schemas';
 import { Scale } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Panel, PanelHeader } from '@/components/ui/panel';
 import { useToast } from '@/components/ui/toast';
@@ -26,10 +26,6 @@ function SettingsForm({ rateBp, reservePaise }: { rateBp: number | null; reserve
   const [rate, setRate] = useState(rateBp === null ? '' : String(rateBp / 100));
   const [reserve, setReserve] = useState(reservePaise === null ? '' : String(reservePaise / 100));
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setRate(rateBp === null ? '' : String(rateBp / 100));
-    setReserve(reservePaise === null ? '' : String(reservePaise / 100));
-  }, [rateBp, reservePaise]);
 
   const submit = async () => {
     setError(null);
@@ -126,7 +122,9 @@ function TaxContent() {
               </table>
             </Panel>
           </div>
-          <SettingsForm rateBp={data.settings?.estimatedRateBp ?? null} reservePaise={data.settings?.operatingReserveTargetPaise ?? null} />
+          <SettingsForm
+            key={`${data.settings?.estimatedRateBp ?? 'none'}-${data.settings?.operatingReserveTargetPaise ?? 'none'}`}
+            rateBp={data.settings?.estimatedRateBp ?? null} reservePaise={data.settings?.operatingReserveTargetPaise ?? null} />
         </>
       ) : null}
     </div>

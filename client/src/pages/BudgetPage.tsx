@@ -1,7 +1,7 @@
 import { type AllocationBudgetLine, formatINR, formatMonth, parseRupees, parseYearMonthKey } from '@vfin/shared';
 import { budgetUpdateSchema } from '@vfin/shared/schemas';
 import { ArrowDown, ArrowUp, CircleCheck, Info, Undo2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Panel, PanelHeader } from '@/components/ui/panel';
 import { useToast } from '@/components/ui/toast';
@@ -46,13 +46,11 @@ function AllocationPanel({ view, isCurrentMonth }: { view: AllocationView; isCur
   const undo = useUndoAllocation();
   const toast = useToast((s) => s.show);
   const key = useRef(crypto.randomUUID());
-  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  // Starts from the recommendation; the parent remounts this panel when the recommendation changes.
+  const [amounts, setAmounts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(view.lines.map((l) => [l.key, l.recommendedPaise ? rupeeText(l.recommendedPaise) : ''])),
+  );
   const [error, setError] = useState<string | null>(null);
-
-  // Start from the recommendation each time it changes.
-  useEffect(() => {
-    setAmounts(Object.fromEntries(view.lines.map((l) => [l.key, l.recommendedPaise ? rupeeText(l.recommendedPaise) : ''])));
-  }, [view]);
 
   const parsed = useMemo(() => {
     const out: { key: string; amountPaise: number }[] = [];
@@ -190,7 +188,6 @@ function BudgetEditor({ lines }: { lines: AllocationBudgetLine[] }) {
   const toast = useToast((s) => s.show);
   const [draft, setDraft] = useState(() => lines.map((l) => ({ ...l, amount: rupeeText(l.plannedPaise) })));
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => setDraft(lines.map((l) => ({ ...l, amount: rupeeText(l.plannedPaise) }))), [lines]);
 
   const ordered = [...draft].sort((a, b) => {
     const allocated = (k: string) => (k === 'spend' || k === 'buffer' ? 0 : 1);
@@ -282,11 +279,17 @@ function BudgetContent() {
       <MonthSwitcher month={month} onChange={(m) => setMonth(m > thisMonth ? thisMonth : m)} />
       {allocation.isPending ? <div className="h-64 animate-pulse rounded-panel border border-line bg-surface" /> : null}
       {allocation.isError ? <p className="text-sm text-expense">{allocation.error.message}</p> : null}
-      {allocation.data ? <AllocationPanel view={allocation.data} isCurrentMonth={month === thisMonth} /> : null}
+      {allocation.data ? (
+        <AllocationPanel
+          key={allocation.data.lines.map((l) => `${l.key}:${l.recommendedPaise}`).join('|')}
+          view={allocation.data}
+          isCurrentMonth={month === thisMonth}
+        />
+      ) : null}
       {month !== thisMonth ? (
         <p className="text-sm text-ink-3">Showing {formatMonth(parseYearMonthKey(month), 'long')}. Past months use their final figures.</p>
       ) : null}
-      {budget.data ? <BudgetEditor lines={budget.data} /> : null}
+      {budget.data ? <BudgetEditor key={budget.data.map((l) => `${l.key}:${l.plannedPaise}:${l.priority}`).join('|')} lines={budget.data} /> : null}
     </div>
   );
 }

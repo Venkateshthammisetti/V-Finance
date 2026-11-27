@@ -169,7 +169,15 @@ export const mongoDashboardService: DashboardService = {
         label: inv.name,
         assetClass: inv.assetClass,
         valuePaise: inv.currentValuePaise, // latest manual valuation + later purchases
-      })),
+      })).concat(
+        // An overpaid card is money the bank owes back: an asset, not a negative liability.
+        ledger.cards.flatMap((card) => {
+          const credit = -(ledger.balances.cards.get(String(card._id)) ?? 0);
+          return credit > 0
+            ? [{ id: `card-credit:${String(card._id)}`, label: `${card.name} credit balance`, assetClass: 'other_investment' as const, valuePaise: credit }]
+            : [];
+        }),
+      ),
       liabilities: ledger.cards.map((card) => ({
         id: String(card._id),
         label: card.name,
