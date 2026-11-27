@@ -31,6 +31,7 @@ vi.mock('./api', async (importOriginal) => ({
   useSetup: () => ({ data: setup }),
   useSaveTransaction: () => ({ mutateAsync, isPending: false }),
   useDeleteTransaction: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useInvestments: () => ({ data: { holdings: [{ id: 'f'.repeat(24), name: 'Mutual funds' }] } }),
 }));
 
 const { TransactionSheet } = await import('./TransactionSheet');
@@ -128,5 +129,29 @@ describe('TransactionSheet', () => {
     await user.clear(date);
     await user.type(date, '2026-11-03');
     expect(await screen.findByText(/Before your opening balance date/)).toBeInTheDocument();
+  });
+});
+
+describe('TransactionSheet: card payments and investments', () => {
+  it('records a card bill payment from a bank account to the card', async () => {
+    mutateAsync.mockResolvedValue({});
+    const onSaved = openSheet('card_payment');
+    const user = userEvent.setup();
+    expect(screen.queryByRole('radiogroup', { name: 'Type' })).toBeNull();
+    await user.type(screen.getByLabelText('Amount'), '25000');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
+    expect(mutateAsync.mock.calls[0]![0].input).toMatchObject({ type: 'card_payment', amountPaise: 2_500_000, accountId: HDFC, creditCardId: CARD });
+    expect(onSaved).toHaveBeenCalledWith('Card payment recorded');
+  });
+
+  it('records an investment purchase into a holding', async () => {
+    mutateAsync.mockResolvedValue({});
+    openSheet('investment');
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Amount'), '7000');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled());
+    expect(mutateAsync.mock.calls[0]![0].input).toMatchObject({ type: 'investment', amountPaise: 700_000, investmentId: 'f'.repeat(24) });
   });
 });
