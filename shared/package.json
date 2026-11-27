@@ -1,0 +1,23 @@
+{
+  "name": "@vfin/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Money types, INR helpers and pure financial calculations shared by server and client",
+  "exports": {
+    ".": {
+      "@vfin/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

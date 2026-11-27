@@ -1,0 +1,181 @@
+@import '@fontsource-variable/hanken-grotesk';
+@import 'tailwindcss';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/*
+ * V-Finance tokens. Light values here; dark values are selected (not inverted)
+ * and applied either by the OS setting or by an explicit data-theme on <html>.
+ */
+:root {
+  color-scheme: light;
+  --bg: #f5f6f2;
+  --surface: #ffffff;
+  --surface-2: #eef0ea;
+  --line: #e2e5dd;
+  --ink: #13213f;
+  --ink-2: #4a5469;
+  --ink-3: #6b7486;
+  --navy: #13213f;
+  --navy-ink: #f2f5fb;
+  --navy-ink-2: #aab5cc;
+  --navy-line: #24345a;
+  --accent: #0f9d74;
+  --accent-ink: #ffffff;
+  --accent-soft: #dff3ea;
+  --focus: #0f9d74;
+
+  /* Semantic text (WCAG AA on surface) */
+  --income-ink: #0b7a50;
+  --expense-ink: #b8322c;
+  --savings-ink: #225fbb;
+  --warn-ink: #8a5a00;
+  --warn-soft: #fdf1d8;
+
+  /* Chart marks (validated: dataviz validate_palette.js, light, #fff) */
+  --chart-income: #1fae74;
+  --chart-expense: #b8322c;
+  --chart-savings: #2a6fd6;
+  --chart-grid: #e8ebe4;
+
+  /* Net-worth strip on the navy panel (validated: dark mode, surface #13213F) */
+  --asset-bank: #3987e5;
+  --asset-mutual_fund: #199e70;
+  --asset-gold: #c98500;
+  --asset-stock: #9085e9;
+  --asset-fixed_deposit: #d95926;
+  --asset-other_investment: #d55181;
+  --liability: #e66767;
+
+  --shadow: 0 1px 0 rgb(19 33 63 / 0.04), 0 1px 2px rgb(19 33 63 / 0.06);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #0b1220;
+    --surface: #131c2e;
+    --surface-2: #1a2539;
+    --line: #243049;
+    --ink: #e8ecf3;
+    --ink-2: #b3bccb;
+    --ink-3: #8d98ac;
+    --navy: #0f1a33;
+    --navy-line: #263760;
+    --accent: #2bb88a;
+    --accent-ink: #062018;
+    --accent-soft: #123a30;
+    --focus: #2bb88a;
+    --income-ink: #4fd19a;
+    --expense-ink: #f08a84;
+    --savings-ink: #7fb0f5;
+    --warn-ink: #f2c46b;
+    --warn-soft: #3a2e12;
+    --chart-income: #27a872;
+    --chart-expense: #c4403a;
+    --chart-savings: #3d82e6;
+    --chart-grid: #1f2a40;
+    --shadow: none;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0b1220;
+  --surface: #131c2e;
+  --surface-2: #1a2539;
+  --line: #243049;
+  --ink: #e8ecf3;
+  --ink-2: #b3bccb;
+  --ink-3: #8d98ac;
+  --navy: #0f1a33;
+  --navy-line: #263760;
+  --accent: #2bb88a;
+  --accent-ink: #062018;
+  --accent-soft: #123a30;
+  --focus: #2bb88a;
+  --income-ink: #4fd19a;
+  --expense-ink: #f08a84;
+  --savings-ink: #7fb0f5;
+  --warn-ink: #f2c46b;
+  --warn-soft: #3a2e12;
+  --chart-income: #27a872;
+  --chart-expense: #c4403a;
+  --chart-savings: #3d82e6;
+  --chart-grid: #1f2a40;
+  --shadow: none;
+}
+
+@theme inline {
+  --font-sans: 'Hanken Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-navy: var(--navy);
+  --color-navy-ink: var(--navy-ink);
+  --color-navy-ink-2: var(--navy-ink-2);
+  --color-navy-line: var(--navy-line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-income: var(--income-ink);
+  --color-expense: var(--expense-ink);
+  --color-savings: var(--savings-ink);
+  --color-warn: var(--warn-ink);
+  --color-warn-soft: var(--warn-soft);
+  --shadow-panel: var(--shadow);
+  --radius-panel: 1.25rem;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-bg font-sans text-ink antialiased;
+    font-feature-settings: 'ss01';
+    overscroll-behavior-y: none;
+  }
+  /* Money always uses tabular figures so columns of amounts line up. */
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum';
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* iOS standalone safe areas */
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}

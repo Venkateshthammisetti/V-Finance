@@ -1,0 +1,24 @@
+{
+  "name": "v-finance",
+  "private": true,
+  "version": "0.1.0",
+  "description": "V-Finance – personal finance management PWA",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev:client": "npm run dev -w @vfin/client",
+    "dev:server": "npm run dev -w @vfin/server",
+    "build": "npm run build -w @vfin/shared && npm run build -w @vfin/server && npm run build -w @vfin/client",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.7"
+  }
+}
