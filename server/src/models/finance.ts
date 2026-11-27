@@ -304,3 +304,55 @@ const investmentValuationSchema = new Schema(
 );
 investmentValuationSchema.index({ userId: 1, investmentId: 1, date: -1 });
 export const InvestmentValuation = model('InvestmentValuation', investmentValuationSchema);
+
+/* ------------------------------------------------ MonthlyFinancialSummary */
+
+/**
+ * Month-end snapshot written when a closed month is reported. It records what the
+ * figures were at that time; reports still recompute from the ledger, so a later
+ * correction to an old transaction shows up and the snapshot is refreshed.
+ */
+const monthlySummarySchema = new Schema(
+  {
+    userId: userIdField,
+    monthKey: { type: String, required: true, match: /^\d{4}-\d{2}$/ },
+    incomePaise: paise(),
+    expensesPaise: paise(),
+    savingsPaise: paise(),
+    academyProfitPaise: paise(),
+    investedPaise: paise(),
+    netWorthPaise: paiseOrNull(),
+    computedAt: { type: Date, required: true },
+  },
+  schemaOptions,
+);
+monthlySummarySchema.index({ userId: 1, monthKey: 1 }, { unique: true });
+export const MonthlyFinancialSummary = model('MonthlyFinancialSummary', monthlySummarySchema);
+
+/* --------------------------------------------------------------- Reminder */
+
+/**
+ * Custom reminders, plus dismissals of system reminders (card due dates, SIPs, income
+ * windows, allocation day), keyed by occurrence so a dismissal hides only that one.
+ */
+const reminderSchema = new Schema(
+  {
+    userId: userIdField,
+    kind: { type: String, enum: ['custom', 'dismissal'], required: true },
+    title: { type: String, maxlength: 120, default: null },
+    date: { type: String, match: /^\d{4}-\d{2}-\d{2}$/, default: null },
+    amountPaise: paiseOrNull({ min: 0 }),
+    repeatMonthly: { type: Boolean, default: false },
+    notes: { type: String, default: '', maxlength: 500 },
+    /** For dismissals: the occurrence key of the system reminder being dismissed. */
+    occurrenceKey: { type: String, default: null, maxlength: 120 },
+    deletedAt: softDeleteField,
+  },
+  schemaOptions,
+);
+reminderSchema.index({ userId: 1, kind: 1, deletedAt: 1 });
+reminderSchema.index(
+  { userId: 1, occurrenceKey: 1 },
+  { unique: true, partialFilterExpression: { kind: 'dismissal' } },
+);
+export const Reminder = model('Reminder', reminderSchema);

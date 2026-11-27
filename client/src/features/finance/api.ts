@@ -11,6 +11,8 @@ import {
   type InvestmentPosition,
   type TaxReserve,
   type MonthFlows,
+  type MonthReport,
+  type ReportTotals,
 } from '@vfin/shared';
 import {
   type AccountInput,
@@ -458,4 +460,64 @@ export function useSaveTaxSettings() {
     mutationFn: (input: TaxSettingsInput) => apiFetch<void>('/tax/settings', { method: 'PUT', body: JSON.stringify(input) }),
     onSuccess: invalidate,
   });
+}
+
+/* ---------------------------------------------------------------- Phase 5 */
+
+export interface ReportDto {
+  from: string;
+  to: string;
+  generatedAt: string;
+  months: MonthReport[];
+  totals: ReportTotals;
+  goals: GoalDto[];
+  investments: InvestmentSummary;
+  incomeSources: { id: string; name: string }[];
+}
+
+export function useReport(from: string, to: string) {
+  const live = useIsLive();
+  return useQuery({
+    queryKey: ['reports', from, to],
+    enabled: live,
+    queryFn: () => apiFetch<ReportDto>(`/reports?from=${from}&to=${to}`),
+  });
+}
+
+export type ReminderStatus = 'overdue' | 'today' | 'soon' | 'later' | 'undated';
+
+export interface ReminderDto {
+  key: string;
+  source: 'system' | 'custom';
+  id: string | null;
+  title: string;
+  detail: string;
+  date: string | null;
+  amountPaise: number | null;
+  direction: 'in' | 'out' | null;
+  status: ReminderStatus;
+}
+
+export function useReminders() {
+  const live = useIsLive();
+  return useQuery({
+    queryKey: ['reminders'],
+    enabled: live,
+    queryFn: async () => (await apiFetch<{ reminders: ReminderDto[] }>('/reminders')).reminders,
+    refetchInterval: 15 * 60_000,
+  });
+}
+
+export function useReminderActions() {
+  const client = useQueryClient();
+  const invalidate = () => client.invalidateQueries({ queryKey: ['reminders'] });
+  return {
+    dismiss: useMutation({ mutationFn: (key: string) => apiFetch<void>('/reminders/dismiss', { method: 'POST', body: JSON.stringify({ key }) }), onSuccess: invalidate }),
+    remove: useMutation({ mutationFn: (id: string) => apiFetch<void>(`/reminders/${id}`, { method: 'DELETE' }), onSuccess: invalidate }),
+    create: useMutation({
+      mutationFn: (input: { title: string; date: string; amountPaise: number | null; repeatMonthly: boolean; notes: string }) =>
+        apiFetch<{ id: string }>('/reminders', { method: 'POST', body: JSON.stringify(input) }),
+      onSuccess: invalidate,
+    }),
+  };
 }

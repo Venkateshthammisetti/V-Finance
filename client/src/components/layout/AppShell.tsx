@@ -8,7 +8,9 @@ import { useAuthStore } from '@/stores/authStore';
 import { useContributionSheet } from '@/stores/contributionSheetStore';
 import { useTransactionSheet } from '@/stores/transactionSheetStore';
 import { PRIMARY_NAV, SECONDARY_NAV } from './nav';
+import { DraftsPanel, OfflineBanner, useDraftSync } from './Connectivity';
 import { QuickActions } from './QuickActions';
+import { RemindersButton } from './RemindersButton';
 import { ThemeToggle } from './ThemeToggle';
 
 function Wordmark() {
@@ -38,8 +40,9 @@ function Sidebar() {
 
   return (
     <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-line bg-surface px-4 py-5 lg:flex">
-      <div className="px-2">
+      <div className="flex items-center justify-between px-2">
         <Wordmark />
+        <RemindersButton className="-mr-2" />
       </div>
       <div className="mt-6">
         <QuickActions placement="sidebar" />
@@ -124,7 +127,10 @@ function MobileTopBar() {
     <header className="pt-safe sticky top-0 z-30 border-b border-line/70 bg-bg/85 backdrop-blur-md lg:hidden">
       <div className="flex h-14 items-center justify-between px-4">
         <Wordmark />
-        <MoreMenu />
+        <span className="flex items-center gap-1">
+          <RemindersButton />
+          <MoreMenu />
+        </span>
       </div>
     </header>
   );
@@ -179,6 +185,7 @@ const ContributionSheet = lazy(() =>
 );
 
 export function AppShell() {
+  useDraftSync();
   const sheetOpen = useTransactionSheet((s) => s.open);
   const [sheetRequested, setSheetRequested] = useState(false);
   if (sheetOpen && !sheetRequested) setSheetRequested(true);
@@ -193,6 +200,10 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <MobileTopBar />
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-32 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
+          <div className="mb-4 flex flex-col gap-3 empty:hidden">
+            <OfflineBanner />
+            <DraftsPanel />
+          </div>
           <Outlet />
         </main>
       </div>

@@ -15,3 +15,4 @@ export * from './allocation.js';
 export * from './cards.js';
 export * from './investments.js';
 export * from './tax.js';
+export * from './reports.js';

@@ -22,6 +22,7 @@ import { getIncomeForMonth } from '../services/dashboardService.js';
 import { describeSeed, importOpeningProfile } from '../services/seedService.js';
 import { planningRouter } from './planning.js';
 import { portfolioRouter } from './portfolio.js';
+import { reportsRouter } from './reports.js';
 import {
   createTransaction,
   deleteTransaction,
@@ -60,7 +61,7 @@ export function financeRouter(now: () => Date): Router {
   });
 
   router.use(
-    ['/accounts', '/transactions', '/income', '/budget', '/goals', '/contributions', '/allocation', '/cards', '/investments', '/tax'],
+    ['/accounts', '/transactions', '/income', '/budget', '/goals', '/contributions', '/allocation', '/cards', '/investments', '/tax', '/reports', '/reminders'],
     requireImported,
   );
 
@@ -117,6 +118,7 @@ export function financeRouter(now: () => Date): Router {
 
   router.use(planningRouter(now));
   router.use(portfolioRouter(now));
+  router.use(reportsRouter(now));
 
   return router;
 }

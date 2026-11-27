@@ -15,6 +15,8 @@ import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { ApiError } from '@/lib/api';
+import { isOfflineError, useDrafts } from '@/lib/drafts';
+import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/lib/utils';
 import { type SheetType, useTransactionSheet } from '@/stores/transactionSheetStore';
 import {
@@ -230,6 +232,8 @@ function TransactionForm({
   onDone: (message: string) => void;
 }) {
   const save = useSaveTransaction();
+  const uid = useAuthStore((st) => st.user?.uid ?? null);
+  const addDraft = useDrafts((st) => st.add);
   const remove = useDeleteTransaction();
   const idempotencyKey = useRef(newIdempotencyKey());
   const [formError, setFormError] = useState<string | null>(null);
@@ -286,6 +290,13 @@ function TransactionForm({
       idempotencyKey.current = newIdempotencyKey();
       onDone(editing ? 'Transaction updated' : SAVED_LABEL[values.type]);
     } catch (error) {
+      if (!editing && uid && isOfflineError(error)) {
+        // Keep it on this device with the same idempotency key; it syncs once, when back online.
+        await addDraft({ id: idempotencyKey.current, uid, input: parsed.data });
+        idempotencyKey.current = newIdempotencyKey();
+        onDone('Saved as a draft. It will sync when you are back online');
+        return;
+      }
       if (error instanceof ApiError && error.fields.length) {
         for (const f of error.fields) setError(fieldFor(f.path, values.type), { message: f.message });
       } else {

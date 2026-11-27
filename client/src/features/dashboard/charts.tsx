@@ -265,3 +265,68 @@ export function NetWorthTrendChart({ data }: { data: NetWorthPoint[] }) {
     />
   );
 }
+
+export interface MonthValue {
+  monthKey: string;
+  month: { year: number; month: number };
+  valuePaise: number | null;
+}
+
+/** One series per month (e.g. savings rate base, academy profit). Negative bars are allowed. */
+export function MonthlyBarChart({
+  title,
+  hint,
+  data,
+  colorVar,
+  valueLabel,
+  labelId,
+}: {
+  title: string;
+  hint: string;
+  data: MonthValue[];
+  colorVar: 'chart-income' | 'chart-expense' | 'chart-savings';
+  valueLabel: string;
+  labelId: string;
+}) {
+  const colors = useCssVars([colorVar, 'chart-grid', 'ink-3', 'surface-2'] as const);
+  const rows = data.map((d) => ({ ...d, label: formatMonth(d.month as never) }));
+  return (
+    <ChartFrame
+      labelId={labelId}
+      title={title}
+      hint={hint}
+      chart={
+        <div className="h-52 sm:h-60">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={rows} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
+              <CartesianGrid vertical={false} stroke={colors['chart-grid']} />
+              <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ ...AXIS_TICK, fill: colors['ink-3'] }} />
+              <YAxis width={52} tickLine={false} axisLine={false} tick={{ ...AXIS_TICK, fill: colors['ink-3'] }} tickFormatter={(v: number) => formatINRCompact(v)} />
+              <Tooltip
+                cursor={{ fill: colors['surface-2'], radius: 6 }}
+                content={({ active, payload }) => {
+                  const point = payload?.[0]?.payload as (typeof rows)[number] | undefined;
+                  if (!active || !point) return null;
+                  return <TooltipCard title={formatMonth(point.month as never, 'long')} rows={[{ label: valueLabel, value: point.valuePaise === null ? '—' : formatINR(point.valuePaise) }]} />;
+                }}
+              />
+              <Bar dataKey="valuePaise" name={valueLabel} fill={colors[colorVar]} radius={[4, 4, 0, 0]} maxBarSize={28} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      }
+      table={
+        <table className={tableClass}>
+          <thead>
+            <tr><th className="text-left">Month</th><th className="text-right">{valueLabel}</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.monthKey}><td>{formatMonth(r.month as never, 'short-year')}</td><td className="text-right">{r.valuePaise === null ? '—' : formatINR(r.valuePaise)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      }
+    />
+  );
+}

@@ -7,6 +7,7 @@ import {
   type YearMonth,
   addMonths,
   buildDashboardSummary,
+  buildMonthlyReport,
   buildDemoSnapshot,
   buildIncomeSummary,
   categoryLabel,
@@ -24,6 +25,7 @@ import { User } from '../models/User.js';
 import { listIncomeSources } from './accountService.js';
 import { listGoals } from './planningService.js';
 import { listCards, listInvestments } from './portfolioService.js';
+import { loadSnapshotInput } from './snapshotService.js';
 import { loadLedger } from './ledgerService.js';
 
 export interface DashboardService {
@@ -90,12 +92,14 @@ export const mongoDashboardService: DashboardService = {
     const earliestAllowed = addMonths(currentMonth, -(HISTORY_MONTHS - 1));
     if (compareYearMonth(start, earliestAllowed) < 0) start = earliestAllowed;
 
-    const months = [];
-    for (let m = start; compareYearMonth(m, currentMonth) <= 0; m = addMonths(m, 1)) {
-      const flows = computeMonthFlows(ledger.transactions, formatYearMonthKey(m));
-      // Past month-end net worth is not recorded until monthly snapshots arrive (Phase 5).
-      months.push({ month: m, incomePaise: flows.incomePaise, expensesPaise: flows.expensesPaise, netWorthPaise: null });
-    }
+    // Month-end net worth is rebuilt from the ledger and valuation history (null before the opening figures).
+    const snapshotInput = await loadSnapshotInput(userId);
+    const months = buildMonthlyReport(snapshotInput, start, currentMonth, today).map((m) => ({
+      month: m.month,
+      incomePaise: m.incomePaise,
+      expensesPaise: m.expensesPaise,
+      netWorthPaise: m.netWorth?.netWorthPaise ?? null,
+    }));
 
     const upcoming: UpcomingItem[] = [];
     const CARD_DETAIL = {

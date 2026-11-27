@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { RouterProvider } from 'react-router';
+import { UpdatePrompt } from '@/components/layout/Connectivity';
 import { router } from '@/router';
 import { useAuthStore } from '@/stores/authStore';
 import { applyTheme, useUiStore } from '@/stores/uiStore';
@@ -33,6 +34,7 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
+      <UpdatePrompt />
     </QueryClientProvider>
   );
 }

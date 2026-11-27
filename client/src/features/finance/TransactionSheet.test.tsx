@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useTransactionSheet } from '@/stores/transactionSheetStore';
+import { type SheetType, useTransactionSheet } from '@/stores/transactionSheetStore';
 import { type SetupState } from './api';
 
 const HDFC = 'a'.repeat(24);
@@ -36,7 +36,7 @@ vi.mock('./api', async (importOriginal) => ({
 
 const { TransactionSheet } = await import('./TransactionSheet');
 
-function openSheet(type: 'income' | 'expense' | 'transfer') {
+function openSheet(type: SheetType) {
   useTransactionSheet.getState().openCreate(type);
   const onSaved = vi.fn();
   render(<TransactionSheet onSaved={onSaved} />);
