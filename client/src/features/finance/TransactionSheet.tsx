@@ -17,7 +17,14 @@ import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { type SheetType, useTransactionSheet } from '@/stores/transactionSheetStore';
-import { type SetupState, type TransactionDto, useDeleteTransaction, useSaveTransaction, useSetup } from './api';
+import {
+  type SetupState,
+  type TransactionDto,
+  useDeleteTransaction,
+  useInvestments,
+  useSaveTransaction,
+  useSetup,
+} from './api';
 
 interface FormValues {
   type: SheetType;
@@ -28,6 +35,7 @@ interface FormValues {
   creditCardId: string;
   /** income source id, or "" for other income */
   incomeSourceId: string;
+  investmentId: string;
   incomeCategory: string;
   expenseCategory: string;
   paymentMethod: string;
@@ -46,7 +54,7 @@ function paiseToRupeeText(paise: number): string {
   return (paise / 100).toFixed(paise % 100 === 0 ? 0 : 2);
 }
 
-function defaultsFor(type: SheetType, setup: SetupState, editing: TransactionDto | null): FormValues {
+function defaultsFor(type: SheetType, setup: SetupState, editing: TransactionDto | null, holdings: HoldingOption[]): FormValues {
   const accounts = setup.accounts.filter((a) => !a.isArchived);
   const firstSource = setup.incomeSources[0];
   const base: FormValues = {
@@ -57,6 +65,7 @@ function defaultsFor(type: SheetType, setup: SetupState, editing: TransactionDto
     toAccountId: accounts[1]?.id ?? '',
     creditCardId: setup.creditCards[0]?.id ?? '',
     incomeSourceId: firstSource?.id ?? '',
+    investmentId: holdings[0]?.id ?? '',
     incomeCategory: 'other_income',
     expenseCategory: 'food',
     paymentMethod: 'upi',
@@ -79,6 +88,7 @@ function defaultsFor(type: SheetType, setup: SetupState, editing: TransactionDto
     date: editing.date,
     accountId: editing.accountId ?? base.accountId,
     toAccountId: editing.toAccountId ?? base.toAccountId,
+    investmentId: editing.investmentId ?? base.investmentId,
     creditCardId: editing.creditCardId ?? base.creditCardId,
     incomeSourceId: editing.type === 'income' ? (editing.incomeSourceId ?? '') : base.incomeSourceId,
     incomeCategory: editing.type === 'income' && !editing.incomeSourceId ? editing.category : 'other_income',
@@ -113,6 +123,12 @@ function toInput(values: FormValues, setup: SetupState): TransactionInput | { am
   if (values.type === 'transfer') {
     return { type: 'transfer', amountPaise, date: values.date, accountId: values.accountId, toAccountId: values.toAccountId, notes };
   }
+  if (values.type === 'card_payment') {
+    return { type: 'card_payment', amountPaise, date: values.date, accountId: values.accountId, creditCardId: values.creditCardId, notes };
+  }
+  if (values.type === 'investment') {
+    return { type: 'investment', amountPaise, date: values.date, accountId: values.accountId, investmentId: values.investmentId, notes };
+  }
   const byCard = values.paymentMethod === 'credit_card';
   return {
     type: 'expense',
@@ -132,7 +148,7 @@ function fieldFor(path: string, type: SheetType): keyof FormValues {
   if (path.startsWith('amountPaise')) return 'amount';
   if (path === 'category') return type === 'income' ? 'incomeCategory' : 'expenseCategory';
   if (path.startsWith('recurrence')) return 'dayOfMonth';
-  return (['date', 'accountId', 'toAccountId', 'creditCardId', 'incomeSourceId', 'paymentMethod', 'notes'] as const).find(
+  return (['date', 'accountId', 'toAccountId', 'creditCardId', 'incomeSourceId', 'investmentId', 'paymentMethod', 'notes'] as const).find(
     (f) => f === path,
   ) ?? 'amount';
 }
@@ -181,13 +197,38 @@ function Field({
   );
 }
 
+export interface HoldingOption {
+  id: string;
+  name: string;
+}
+
+const SAVED_LABEL: Record<SheetType, string> = {
+  expense: 'Expense saved',
+  income: 'Income saved',
+  transfer: 'Transfer saved',
+  card_payment: 'Card payment recorded',
+  investment: 'Investment recorded',
+};
+
 const TYPE_TABS: { key: SheetType; label: string }[] = [
   { key: 'expense', label: 'Expense' },
   { key: 'income', label: 'Income' },
   { key: 'transfer', label: 'Transfer' },
 ];
 
-function TransactionForm({ setup, editing, initialType, onDone }: { setup: SetupState; editing: TransactionDto | null; initialType: SheetType; onDone: (message: string) => void }) {
+function TransactionForm({
+  setup,
+  holdings,
+  editing,
+  initialType,
+  onDone,
+}: {
+  setup: SetupState;
+  holdings: HoldingOption[];
+  editing: TransactionDto | null;
+  initialType: SheetType;
+  onDone: (message: string) => void;
+}) {
   const save = useSaveTransaction();
   const remove = useDeleteTransaction();
   const idempotencyKey = useRef(newIdempotencyKey());
@@ -195,10 +236,11 @@ function TransactionForm({ setup, editing, initialType, onDone }: { setup: Setup
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const { register, handleSubmit, watch, setValue, setError, formState: { errors, isSubmitting } } = useForm<FormValues>({
-    defaultValues: defaultsFor(initialType, setup, editing),
+    defaultValues: defaultsFor(initialType, setup, editing, holdings),
   });
 
   const type = watch('type');
+  const isMovement = type === 'card_payment' || type === 'investment';
   const paymentMethod = watch('paymentMethod');
   const incomeSourceId = watch('incomeSourceId');
   const accountId = watch('accountId');
@@ -242,7 +284,7 @@ function TransactionForm({ setup, editing, initialType, onDone }: { setup: Setup
     try {
       await save.mutateAsync({ id: editing?.id, input: parsed.data, idempotencyKey: idempotencyKey.current });
       idempotencyKey.current = newIdempotencyKey();
-      onDone(editing ? 'Transaction updated' : `${TYPE_TABS.find((t) => t.key === values.type)!.label} saved`);
+      onDone(editing ? 'Transaction updated' : SAVED_LABEL[values.type]);
     } catch (error) {
       if (error instanceof ApiError && error.fields.length) {
         for (const f of error.fields) setError(fieldFor(f.path, values.type), { message: f.message });
@@ -265,6 +307,7 @@ function TransactionForm({ setup, editing, initialType, onDone }: { setup: Setup
 
   return (
     <form className="flex max-h-[calc(100dvh-9rem)] flex-col gap-4 overflow-y-auto pb-1" onSubmit={(e) => void onSubmit(e)} noValidate>
+      {isMovement ? null : (
       <div role="radiogroup" aria-label="Type" className="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1">
         {TYPE_TABS.map((tab) => (
           <button
@@ -282,6 +325,7 @@ function TransactionForm({ setup, editing, initialType, onDone }: { setup: Setup
           </button>
         ))}
       </div>
+      )}
 
       <Field label="Amount" prefix="₹" error={errors.amount?.message}>
         <input
@@ -375,6 +419,36 @@ function TransactionForm({ setup, editing, initialType, onDone }: { setup: Setup
         </>
       ) : null}
 
+      {type === 'card_payment' ? (
+        <>
+          <Field label="Card" error={errors.creditCardId?.message}>
+            <select {...register('creditCardId')} className={controlClass}>
+              {setup.creditCards.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </Field>
+          <Field label="Paid from" error={errors.accountId?.message} hint="Paying the bill isn't spending again. The purchases were counted when you made them.">
+            <select {...register('accountId')} className={controlClass}>
+              {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </Field>
+        </>
+      ) : null}
+
+      {type === 'investment' ? (
+        <>
+          <Field label="Investment" error={errors.investmentId?.message}>
+            <select {...register('investmentId')} className={controlClass}>
+              {holdings.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+            </select>
+          </Field>
+          <Field label="Paid from" error={errors.accountId?.message} hint="Money moves from the bank into the investment. It isn't counted as spending.">
+            <select {...register('accountId')} className={controlClass}>
+              {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </Field>
+        </>
+      ) : null}
+
       {type === 'transfer' ? (
         <>
           <Field label="From" error={errors.accountId?.message}>
@@ -427,14 +501,26 @@ function TransactionForm({ setup, editing, initialType, onDone }: { setup: Setup
 export function TransactionSheet({ onSaved }: { onSaved: (message: string) => void }) {
   const { open, type, editing, close } = useTransactionSheet();
   const { data: setup } = useSetup();
+  const investments = useInvestments();
+  const holdings = (investments.data?.holdings ?? []).map((h) => ({ id: h.id, name: h.name }));
+  const current = editing?.type ?? type;
+  const title = editing
+    ? 'Edit transaction'
+    : current === 'card_payment'
+      ? 'Record a card payment'
+      : current === 'investment'
+        ? 'Add to an investment'
+        : 'Add a transaction';
+  const needsHoldings = current === 'investment' && !investments.data;
 
   return (
     <Sheet open={open} onOpenChange={(next) => !next && close()}>
-      <SheetContent title={editing ? 'Edit transaction' : 'Add a transaction'}>
-        {setup?.seeded ? (
+      <SheetContent title={title}>
+        {setup?.seeded && !needsHoldings ? (
           <TransactionForm
             key={editing?.id ?? `new-${type}-${String(open)}`}
             setup={setup}
+            holdings={holdings}
             editing={editing}
             initialType={type}
             onDone={(message) => {

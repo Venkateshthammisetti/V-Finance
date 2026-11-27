@@ -18,6 +18,7 @@ import {
   CreditCard,
   LogIn,
   Repeat,
+  TrendingUp,
   Upload,
 } from 'lucide-react';
 import { type ReactNode } from 'react';
@@ -26,7 +27,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { cn } from '@/lib/utils';
 import { useTransactionSheet } from '@/stores/transactionSheetStore';
-import { type TransactionDto, useIsLive, useNameLookup, useSetup } from './api';
+import { type TransactionDto, useInvestments, useIsLive, useNameLookup, useSetup } from './api';
 
 export function MonthSwitcher({ month, onChange }: { month: string; onChange: (month: string) => void }) {
   const ym = parseYearMonthKey(month);
@@ -90,18 +91,33 @@ export function FinanceGate({ title, children }: { title: string; children: Reac
 function rowIcon(t: TransactionDto) {
   if (t.type === 'income') return ArrowDownLeft;
   if (t.type === 'transfer') return ArrowLeftRight;
+  if (t.type === 'card_payment') return CreditCard;
+  if (t.type === 'investment') return TrendingUp;
   if (t.creditCardId) return CreditCard;
   return ArrowUpRight;
 }
 
 export function useDescribeTransaction() {
   const { accounts, cards, sources } = useNameLookup();
+  const holdings = new Map((useInvestments().data?.holdings ?? []).map((h) => [h.id, h.name]));
   return (t: TransactionDto) => {
     const accountName = (id: string | null) => (id ? (accounts.get(id)?.name ?? 'Account') : '');
     if (t.type === 'transfer') {
       return {
         title: 'Transfer',
         detail: `${accountName(t.accountId)} to ${accountName(t.toAccountId)}`,
+      };
+    }
+    if (t.type === 'card_payment') {
+      return {
+        title: 'Card bill payment',
+        detail: `${accountName(t.accountId)} to ${t.creditCardId ? (cards.get(t.creditCardId)?.name ?? 'card') : 'card'}`,
+      };
+    }
+    if (t.type === 'investment') {
+      return {
+        title: t.investmentId ? (holdings.get(t.investmentId) ?? 'Investment') : 'Investment',
+        detail: `From ${accountName(t.accountId)}`,
       };
     }
     if (t.type === 'income') {
@@ -159,7 +175,7 @@ export function TransactionList({ transactions, emptyText }: { transactions: Tra
                         'grid size-10 shrink-0 place-items-center rounded-xl',
                         t.type === 'income' && 'bg-accent-soft text-income',
                         t.type === 'expense' && 'bg-surface-2 text-ink-2',
-                        t.type === 'transfer' && 'bg-surface-2 text-ink-3',
+                        (t.type === 'transfer' || t.type === 'card_payment' || t.type === 'investment') && 'bg-surface-2 text-ink-3',
                       )}
                     >
                       <Icon className="size-5" />
@@ -179,7 +195,7 @@ export function TransactionList({ transactions, emptyText }: { transactions: Tra
                         'num shrink-0 font-semibold',
                         t.type === 'income' && 'text-income',
                         t.type === 'expense' && 'text-ink',
-                        t.type === 'transfer' && 'text-ink-3',
+                        (t.type === 'transfer' || t.type === 'card_payment' || t.type === 'investment') && 'text-ink-3',
                       )}
                     >
                       {t.type === 'income' ? '+' : t.type === 'expense' ? '−' : ''}

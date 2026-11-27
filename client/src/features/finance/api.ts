@@ -3,15 +3,24 @@ import {
   type AllocationBudgetLine,
   type AllocationResult,
   type CalendarDate,
+  type AssetClassTotal,
+  type CardBill,
+  type FinancialYear,
   type GoalProgress,
   type IncomeSourceSummary,
+  type InvestmentPosition,
+  type TaxReserve,
   type MonthFlows,
 } from '@vfin/shared';
 import {
   type AccountInput,
   type BudgetUpdate,
   type ContributionInput,
+  type CreditCardInput,
   type GoalInputBody,
+  type InvestmentInput,
+  type TaxSettingsInput,
+  type ValuationInput,
   type TransactionInput,
 } from '@vfin/shared/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -56,13 +65,14 @@ export interface IncomeSourceDto {
 
 export interface TransactionDto {
   id: string;
-  type: 'income' | 'expense' | 'transfer';
+  type: 'income' | 'expense' | 'transfer' | 'card_payment' | 'investment';
   amountPaise: number;
   date: string;
   accountId: string | null;
   toAccountId: string | null;
   creditCardId: string | null;
   incomeSourceId: string | null;
+  investmentId: string | null;
   category: string;
   paymentMethod: string | null;
   recurrence: { frequency: 'monthly'; dayOfMonth: number } | null;
@@ -124,7 +134,7 @@ export function useAccounts() {
 
 export interface TransactionFilter {
   month?: string;
-  type?: 'income' | 'expense' | 'transfer';
+  type?: TransactionDto['type'];
   accountId?: string;
 }
 
@@ -154,7 +164,7 @@ function useInvalidateFinance() {
   const client = useQueryClient();
   return () =>
     Promise.all(
-      [keys.setup, keys.accounts, ['transactions'], ['income'], keys.dashboard].map((queryKey) =>
+      [keys.setup, keys.accounts, ['transactions'], ['income'], keys.dashboard, ['cards'], ['investments'], ['tax'], ['allocation']].map((queryKey) =>
         client.invalidateQueries({ queryKey }),
       ),
     );
@@ -325,6 +335,127 @@ export function useUndoAllocation() {
   const invalidate = useInvalidatePlanning();
   return useMutation({
     mutationFn: (id: string) => apiFetch<void>(`/allocation/${id}`, { method: 'DELETE' }),
+    onSuccess: invalidate,
+  });
+}
+
+/* ---------------------------------------------------------------- Phase 4 */
+
+export interface CardDto extends CardBill {
+  id: string;
+  name: string;
+  bankName: string | null;
+  creditLimitPaise: number | null;
+  billingDay: number | null;
+  statementDate: string | null;
+  statementBalancePaise: number | null;
+  minimumDuePaise: number | null;
+  dueDate: string | null;
+  openingOutstandingPaise: number;
+  openingDate: string;
+  outstandingPaise: number;
+  paidSinceStatementPaise: number;
+  payments: { id: string; amountPaise: number; date: string; accountId: string | null }[];
+}
+
+export interface HoldingDto extends InvestmentPosition {
+  id: string;
+  name: string;
+  assetClass: 'mutual_fund' | 'stock' | 'gold' | 'fixed_deposit' | 'other_investment';
+  openingInvestedPaise: number | null;
+  monthlySipPaise: number | null;
+  sipDay: number | null;
+  budgetLineKey: string | null;
+  gold: { weightMg: number; purity: '24K' | '22K' | '18K'; pricePerGramPaise: number } | null;
+  valuations: { valuePaise: number; date: string; source: 'opening' | 'manual' }[];
+  purchases: { id: string; amountPaise: number; date: string; accountId: string | null }[];
+}
+
+export interface InvestmentSummary {
+  holdings: HoldingDto[];
+  totalValuePaise: number;
+  allocation: AssetClassTotal[];
+  knownInvestedPaise: number;
+  knownProfitPaise: number;
+  holdingsWithUnknownCost: number;
+}
+
+export interface TaxSummary extends TaxReserve {
+  financialYear: FinancialYear;
+  settings: TaxSettingsInput | null;
+  academyProfitPaise: number;
+  academyCollectedPaise: number;
+  academyCostsPaise: number;
+  reserveSetAsidePaise: number;
+  taxPaidPaise: number;
+  monthly: { monthKey: string; collectedPaise: number; costsPaise: number; profitPaise: number }[];
+  disclaimer: string;
+}
+
+function usePortfolioInvalidate() {
+  const client = useQueryClient();
+  return () =>
+    Promise.all(
+      [['cards'], ['investments'], ['tax'], ['allocation'], keys.dashboard, keys.setup, keys.accounts].map((queryKey) =>
+        client.invalidateQueries({ queryKey }),
+      ),
+    );
+}
+
+export function useCards() {
+  const live = useIsLive();
+  return useQuery({ queryKey: ['cards'], enabled: live, queryFn: async () => (await apiFetch<{ cards: CardDto[] }>('/cards')).cards });
+}
+
+export function useSaveCard() {
+  const invalidate = usePortfolioInvalidate();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: CreditCardInput }) =>
+      apiFetch<void>(`/cards/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useInvestments() {
+  const live = useIsLive();
+  return useQuery({ queryKey: ['investments'], enabled: live, queryFn: () => apiFetch<InvestmentSummary>('/investments') });
+}
+
+export function useCreateInvestment() {
+  const invalidate = usePortfolioInvalidate();
+  return useMutation({
+    mutationFn: (input: InvestmentInput) => apiFetch<{ id: string }>('/investments', { method: 'POST', body: JSON.stringify(input) }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateInvestment() {
+  const invalidate = usePortfolioInvalidate();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: Record<string, unknown> }) =>
+      apiFetch<void>(`/investments/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useRevalue() {
+  const invalidate = usePortfolioInvalidate();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: ValuationInput }) =>
+      apiFetch<void>(`/investments/${id}/valuations`, { method: 'POST', body: JSON.stringify(input) }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useTax() {
+  const live = useIsLive();
+  return useQuery({ queryKey: ['tax'], enabled: live, queryFn: () => apiFetch<TaxSummary>('/tax') });
+}
+
+export function useSaveTaxSettings() {
+  const invalidate = usePortfolioInvalidate();
+  return useMutation({
+    mutationFn: (input: TaxSettingsInput) => apiFetch<void>('/tax/settings', { method: 'PUT', body: JSON.stringify(input) }),
     onSuccess: invalidate,
   });
 }

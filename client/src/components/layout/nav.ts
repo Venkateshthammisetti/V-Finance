@@ -11,6 +11,7 @@ import {
   CreditCard,
   ArrowDownLeft,
   ArrowUpRight,
+  Scale,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -47,4 +48,6 @@ export const SECONDARY_NAV: readonly NavItem[] = [
   { to: '/income', label: 'Income', icon: ArrowDownLeft },
   { to: '/budget', label: 'Budget and allocation', icon: Wallet },
   { to: '/cards', label: 'Credit cards', icon: CreditCard },
+  { to: '/investments', label: 'Investments', icon: TrendingUp },
+  { to: '/tax', label: 'Tax and reserve', icon: Scale },
 ];

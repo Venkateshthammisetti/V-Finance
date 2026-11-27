@@ -11,13 +11,14 @@ interface QuickActionsProps {
   placement: 'fab' | 'sidebar';
 }
 
-/** Actions that open the transaction sheet; the rest arrive with goals (Phase 3) and investments (Phase 4). */
-const SHEET_TYPE: Partial<Record<QuickAction['id'], 'income' | 'expense' | 'transfer'>> = {
+/** Actions that open the transaction sheet. Goal contributions use their own sheet. */
+const SHEET_TYPE: Partial<Record<QuickAction['id'], 'income' | 'expense' | 'transfer' | 'investment'>> = {
   income: 'income',
   expense: 'expense',
   transfer: 'transfer',
+  investment: 'investment',
 };
-const LATER_PHASE: Partial<Record<QuickAction['id'], number>> = { investment: 4 };
+const LATER_PHASE: Partial<Record<QuickAction['id'], number>> = {};
 
 export function QuickActions({ placement }: QuickActionsProps) {
   const [open, setOpen] = useState(false);

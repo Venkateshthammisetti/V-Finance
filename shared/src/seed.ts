@@ -50,6 +50,8 @@ export interface SeedInvestment {
   investedPaise: Paise | null;
   currentValuePaise: Paise;
   monthlySipPaise: Paise | null;
+  /** Budget line this holding fulfils, so purchases count towards it. */
+  budgetLineKey: string | null;
   gold: SeedGold | null;
 }
 
@@ -144,6 +146,7 @@ export const SEED_PROFILE = {
       investedPaise: null,
       currentValuePaise: rupees(1_06_000),
       monthlySipPaise: rupees(7_000),
+      budgetLineKey: 'mf_sip',
       gold: null,
     },
     {
@@ -153,6 +156,7 @@ export const SEED_PROFILE = {
       investedPaise: null,
       currentValuePaise: goldValuePaise(GOLD.weightMg, GOLD.pricePerGramPaise),
       monthlySipPaise: null,
+      budgetLineKey: null,
       gold: GOLD,
     },
     {
@@ -162,6 +166,7 @@ export const SEED_PROFILE = {
       investedPaise: null,
       currentValuePaise: rupees(27_000),
       monthlySipPaise: null,
+      budgetLineKey: null,
       gold: null,
     },
   ] satisfies SeedInvestment[],

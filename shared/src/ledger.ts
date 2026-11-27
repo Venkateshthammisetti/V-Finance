@@ -5,15 +5,22 @@
  *                    + income into the account
  *                    − bank-paid expenses from the account
  *                    − transfers out + transfers in
- *   card outstanding = opening outstanding + expenses charged to the card
+ *                    − card bill payments − investment purchases
+ *   card outstanding = opening outstanding + expenses charged to the card − bill payments
  *
  * Only transactions dated ON OR AFTER an account's opening date move its balance —
  * the opening balance is a snapshot that already includes everything before it.
  * Earlier transactions still count in monthly income/expense reports.
  *
- * Transfers between the user's own accounts are never income or expense.
+ * Transfers between the user's own accounts, card bill payments and investment purchases
+ * are never income or expense: they move money the user already has.
  */
-import { ACADEMY_EXPENSE_CATEGORIES, type ExpenseCategory, type TransactionType } from './categories.js';
+import {
+  ACADEMY_EXPENSE_CATEGORIES,
+  type ExpenseCategory,
+  TAX_EXPENSE_CATEGORIES,
+  type TransactionType,
+} from './categories.js';
 import { type Paise, assertPaise } from './money.js';
 import { type DateKey, monthKeyOfDate } from './time.js';
 
@@ -26,8 +33,10 @@ export interface LedgerTransaction {
   accountId: string | null;
   /** transfer destination */
   toAccountId: string | null;
-  /** expense charged to a credit card */
+  /** expense charged to a credit card, or the card a bill payment settles */
   creditCardId: string | null;
+  /** investment purchase: the holding bought into */
+  investmentId?: string | null;
   category: string;
   incomeSourceId: string | null;
 }
@@ -77,6 +86,18 @@ export function assertValidTransaction(t: LedgerTransaction): void {
       }
       if (t.accountId === t.toAccountId) throw new Error('A transfer needs two different accounts');
       break;
+    case 'card_payment':
+      if (!t.accountId || !t.creditCardId || t.toAccountId) {
+        throw new Error('A card payment goes from one bank account to one credit card');
+      }
+      break;
+    case 'investment':
+      if (!t.accountId || !t.investmentId || t.toAccountId || t.creditCardId) {
+        throw new Error('An investment purchase goes from one bank account into one holding');
+      }
+      break;
+    default:
+      throw new Error(`Unknown transaction type ${String((t as { type: unknown }).type)}`);
   }
 }
 
@@ -105,6 +126,12 @@ export function computeBalances(
   const account = (id: string) => {
     const state = accountState.get(id);
     if (!state) throw new Error(`Transaction references unknown account ${id}`);
+    return state;
+  };
+
+  const card = (id: string) => {
+    const state = cardState.get(id);
+    if (!state) throw new Error(`Transaction references unknown credit card ${id}`);
     return state;
   };
 
@@ -141,10 +168,18 @@ export function computeBalances(
         if (t.accountId) {
           debit(t.accountId, t.amountPaise, t.date);
         } else {
-          const card = cardState.get(t.creditCardId!);
-          if (!card) throw new Error(`Transaction references unknown credit card ${t.creditCardId}`);
-          if (t.date >= card.openingDate) card.outstanding += t.amountPaise;
+          const charged = card(t.creditCardId!);
+          if (t.date >= charged.openingDate) charged.outstanding += t.amountPaise;
         }
+        break;
+      case 'card_payment': {
+        debit(t.accountId!, t.amountPaise, t.date);
+        const paid = card(t.creditCardId!);
+        if (t.date >= paid.openingDate) paid.outstanding -= t.amountPaise;
+        break;
+      }
+      case 'investment':
+        debit(t.accountId!, t.amountPaise, t.date);
         break;
     }
   }
@@ -163,6 +198,11 @@ export interface MonthFlows {
   expensesPaise: Paise;
   /** Moved between own accounts — shown for information, excluded from income and expenses. */
   transfersPaise: Paise;
+  /** Card bills paid from bank accounts (the spending itself was counted when charged). */
+  cardPaymentsPaise: Paise;
+  /** Money moved from bank accounts into investments. */
+  investedPaise: Paise;
+  investedByHolding: Partial<Record<string, Paise>>;
   expensesByCategory: Partial<Record<string, Paise>>;
   incomeBySource: Partial<Record<string, Paise>>;
   /** Income with no linked source, by category. */
@@ -175,6 +215,9 @@ export function computeMonthFlows(transactions: readonly LedgerTransaction[], mo
     incomePaise: 0,
     expensesPaise: 0,
     transfersPaise: 0,
+    cardPaymentsPaise: 0,
+    investedPaise: 0,
+    investedByHolding: {},
     expensesByCategory: {},
     incomeBySource: {},
     otherIncomeByCategory: {},
@@ -198,6 +241,13 @@ export function computeMonthFlows(transactions: readonly LedgerTransaction[], mo
         break;
       case 'transfer':
         flows.transfersPaise += t.amountPaise;
+        break;
+      case 'card_payment':
+        flows.cardPaymentsPaise += t.amountPaise;
+        break;
+      case 'investment':
+        flows.investedPaise += t.amountPaise;
+        add(flows.investedByHolding, t.investmentId!, t.amountPaise);
         break;
     }
   }
@@ -226,11 +276,14 @@ export function computeAcademyMonth(flows: MonthFlows, academySourceId: string |
   };
 }
 
-/** Personal spending = all expenses except academy costs. */
+/** Personal spending = all expenses except academy costs and tax payments. */
 export function personalExpensesPaise(flows: MonthFlows): Paise {
   return Object.entries(flows.expensesByCategory).reduce(
     (sum, [category, amount]) =>
-      ACADEMY_EXPENSE_CATEGORIES.includes(category as ExpenseCategory) ? sum : sum + (amount ?? 0),
+      ACADEMY_EXPENSE_CATEGORIES.includes(category as ExpenseCategory) ||
+      TAX_EXPENSE_CATEGORIES.includes(category as ExpenseCategory)
+        ? sum
+        : sum + (amount ?? 0),
     0,
   );
 }

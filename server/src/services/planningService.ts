@@ -7,6 +7,8 @@ import {
   type AllocationResult,
   type CalendarDate,
   type GoalProgress,
+  type LedgerTransaction,
+  type MonthFlows,
   computeAcademyMonth,
   computeAllocation,
   computeGoalProgress,
@@ -37,6 +39,7 @@ import {
   FinancialGoal,
   GoalContribution,
   IncomeSource,
+  Investment,
 } from '../models/finance.js';
 import { loadLedger } from './ledgerService.js';
 
@@ -218,21 +221,46 @@ export async function deleteContribution(userId: string, contributionId: string)
 
 /* -------------------------------------------------------------- Allocation */
 
-/** Money already set aside in the bank that the engine must never allocate again. */
-async function earmarkedPaise(owner: Types.ObjectId, currentMonthKey: string): Promise<number> {
-  const [goalTotal, reserves, investThisMonth] = await Promise.all([
+/**
+ * Money already set aside in the bank that the engine must never allocate again:
+ *   goal savings + (tax reserves − tax already paid) + this month's investment
+ *   allocations that have not been invested yet.
+ */
+async function earmarkedPaise(
+  owner: Types.ObjectId,
+  currentMonthKey: string,
+  transactions: LedgerTransaction[],
+  lineByHolding: Map<string, string>,
+): Promise<number> {
+  const [goalTotal, reserves, investAllocations] = await Promise.all([
     savedByGoal(owner).then((m) => [...m.values()].reduce((sum, v) => sum + Math.max(v, 0), 0)),
     Allocation.aggregate<{ total: number }>([
       { $match: { userId: owner, deletedAt: null, lineKind: 'reserve' } },
       { $group: { _id: null, total: { $sum: '$amountPaise' } } },
     ]),
-    // Money set aside for this month's SIP/gold scheme waits in the bank until it is invested.
-    Allocation.aggregate<{ total: number }>([
-      { $match: { userId: owner, deletedAt: null, lineKind: 'invest', monthKey: currentMonthKey } },
-      { $group: { _id: null, total: { $sum: '$amountPaise' } } },
-    ]),
+    Allocation.find({ userId: owner, deletedAt: null, lineKind: 'invest', monthKey: currentMonthKey }, { lineKey: 1, amountPaise: 1 }).lean(),
   ]);
-  return goalTotal + (reserves[0]?.total ?? 0) + (investThisMonth[0]?.total ?? 0);
+  const taxPaid = transactions
+    .filter((t) => t.type === 'expense' && t.category === 'taxes')
+    .reduce((sum, t) => sum + t.amountPaise, 0);
+  const reserveHeld = Math.max((reserves[0]?.total ?? 0) - taxPaid, 0);
+
+  const bought = boughtByLine(computeMonthFlows(transactions, currentMonthKey), lineByHolding);
+  const allocated: Record<string, number> = {};
+  for (const a of investAllocations) allocated[a.lineKey] = (allocated[a.lineKey] ?? 0) + a.amountPaise;
+  const waitingToInvest = Object.entries(allocated).reduce((sum, [key, amount]) => sum + Math.max(amount - (bought[key] ?? 0), 0), 0);
+
+  return goalTotal + reserveHeld + waitingToInvest;
+}
+
+/** Investment purchases this month, grouped by the budget line their holding fulfils. */
+function boughtByLine(flows: MonthFlows, lineByHolding: Map<string, string>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [holdingId, amount] of Object.entries(flows.investedByHolding)) {
+    const key = lineByHolding.get(holdingId);
+    if (key && amount) out[key] = (out[key] ?? 0) + amount;
+  }
+  return out;
 }
 
 export interface AllocationView extends AllocationResult {
@@ -250,13 +278,15 @@ export async function getAllocation(userId: string, monthKey: string, now: Date)
   const isCurrentMonth = cmp === 0;
   const asOf: CalendarDate = isCurrentMonth ? todayIst : { ...month, day: daysInMonth(month) };
 
-  const [ledger, lines, sources, allocations, manualContributions] = await Promise.all([
+  const [ledger, lines, sources, allocations, manualContributions, holdings] = await Promise.all([
     loadLedger(userId),
     getBudgetLines(userId),
     IncomeSource.find({ userId: owner, deletedAt: null, isActive: true }).lean(),
     Allocation.find({ userId: owner, deletedAt: null, monthKey }).sort({ createdAt: 1 }).lean(),
     GoalContribution.find({ userId: owner, deletedAt: null, monthKey, source: 'manual' }).lean(),
+    Investment.find({ userId: owner, deletedAt: null, budgetLineKey: { $ne: null } }, { budgetLineKey: 1 }).lean(),
   ]);
+  const lineByHolding = new Map(holdings.map((h) => [String(h._id), h.budgetLineKey!]));
 
   const flows = computeMonthFlows(ledger.transactions, monthKey);
   const salaryIds = sources.filter((s) => s.kind === 'salary').map((s) => String(s._id));
@@ -272,6 +302,10 @@ export async function getAllocation(userId: string, monthKey: string, now: Date)
     const key = lineByGoal.get(String(c.goalId));
     if (!key) continue;
     doneByLine[key] = (doneByLine[key] ?? 0) + (c.kind === 'withdrawal' ? -c.amountPaise : c.amountPaise);
+  }
+  // A recorded SIP/gold purchase fulfils its line; never count it on top of the allocation for the same money.
+  for (const [key, amount] of Object.entries(boughtByLine(flows, lineByHolding))) {
+    doneByLine[key] = Math.max(doneByLine[key] ?? 0, amount);
   }
   for (const key of Object.keys(doneByLine)) doneByLine[key] = Math.max(doneByLine[key]!, 0);
 
@@ -289,7 +323,7 @@ export async function getAllocation(userId: string, monthKey: string, now: Date)
     personalSpentPaise: personalExpensesPaise(flows),
     bankBalancePaise: bankBalance,
     cardOutstandingPaise: cardOutstanding,
-    earmarkedPaise: await earmarkedPaise(owner, formatYearMonthKey(todayIst)),
+    earmarkedPaise: await earmarkedPaise(owner, formatYearMonthKey(todayIst), ledger.transactions, lineByHolding),
     doneByLine,
     academyWindow: business ? { fromDay: business.windowFromDay, toDay: business.windowToDay } : { fromDay: 10, toDay: 20 },
   });

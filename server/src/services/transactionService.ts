@@ -1,19 +1,21 @@
 import { createHash } from 'node:crypto';
-import { type TransactionCategory, dateKeyToInstant, monthKeyOfDate } from '@vfin/shared';
+import { type TransactionCategory, dateKeyToInstant, formatINR, monthKeyOfDate } from '@vfin/shared';
 import { type TransactionInput } from '@vfin/shared/schemas';
 import { Types } from 'mongoose';
 import { HttpError } from '../middleware/errors.js';
-import { Account, AuditLog, CreditCard, IncomeSource, Transaction } from '../models/finance.js';
+import { Account, AuditLog, CreditCard, IncomeSource, Investment, Transaction } from '../models/finance.js';
+import { loadLedger } from './ledgerService.js';
 
 export interface TransactionDto {
   id: string;
-  type: 'income' | 'expense' | 'transfer';
+  type: 'income' | 'expense' | 'transfer' | 'card_payment' | 'investment';
   amountPaise: number;
   date: string;
   accountId: string | null;
   toAccountId: string | null;
   creditCardId: string | null;
   incomeSourceId: string | null;
+  investmentId: string | null;
   category: string;
   paymentMethod: string | null;
   recurrence: { frequency: 'monthly'; dayOfMonth: number } | null;
@@ -31,6 +33,7 @@ type TransactionLean = {
   toAccountId?: Types.ObjectId | null;
   creditCardId?: Types.ObjectId | null;
   incomeSourceId?: Types.ObjectId | null;
+  investmentId?: Types.ObjectId | null;
   category: string;
   paymentMethod?: string | null;
   recurrence?: { frequency: string; dayOfMonth: number } | null;
@@ -51,6 +54,7 @@ export function toDto(doc: TransactionLean): TransactionDto {
     toAccountId: str(doc.toAccountId),
     creditCardId: str(doc.creditCardId),
     incomeSourceId: str(doc.incomeSourceId),
+    investmentId: str(doc.investmentId),
     category: doc.category,
     paymentMethod: doc.paymentMethod ?? null,
     recurrence: doc.recurrence ? { frequency: 'monthly', dayOfMonth: doc.recurrence.dayOfMonth } : null,
@@ -61,7 +65,11 @@ export function toDto(doc: TransactionLean): TransactionDto {
 }
 
 /** Confirms every referenced account, card and income source belongs to this user and is usable. */
-async function resolveReferences(owner: Types.ObjectId, input: TransactionInput) {
+async function resolveReferences(
+  owner: Types.ObjectId,
+  input: TransactionInput,
+  editing: { type: string; creditCardId?: Types.ObjectId | null; amountPaise: number } | null = null,
+) {
   const accountIds = [input.accountId, input.type === 'transfer' ? input.toAccountId : null].filter(
     (id): id is string => Boolean(id),
   );
@@ -77,12 +85,28 @@ async function resolveReferences(owner: Types.ObjectId, input: TransactionInput)
     }
   }
 
-  if (input.type === 'expense' && input.creditCardId) {
+  if ((input.type === 'expense' || input.type === 'card_payment') && input.creditCardId) {
     const card = await CreditCard.exists({ _id: new Types.ObjectId(input.creditCardId), userId: owner, deletedAt: null });
     if (!card) throw new HttpError(422, 'unknown_card', 'Choose one of your credit cards');
   }
 
-  let category: TransactionCategory = input.type === 'transfer' ? 'transfer' : input.category;
+  if (input.type === 'card_payment') {
+    // Guard against typos: a payment cannot exceed what is owed on the card.
+    const { balances } = await loadLedger(String(owner));
+    let outstanding = balances.cards.get(input.creditCardId) ?? 0;
+    if (editing?.type === 'card_payment' && String(editing.creditCardId) === input.creditCardId) outstanding += editing.amountPaise;
+    if (input.amountPaise > outstanding) {
+      throw new HttpError(422, 'payment_exceeds_outstanding', `The card only has ${formatINR(Math.max(outstanding, 0))} outstanding`);
+    }
+  }
+
+  if (input.type === 'investment') {
+    const holding = await Investment.exists({ _id: new Types.ObjectId(input.investmentId), userId: owner, deletedAt: null });
+    if (!holding) throw new HttpError(422, 'unknown_investment', 'Choose one of your investments');
+  }
+
+  let category: TransactionCategory =
+    input.type === 'transfer' || input.type === 'card_payment' || input.type === 'investment' ? input.type : input.category;
   if (input.type === 'income' && input.incomeSourceId) {
     const source = await IncomeSource.findOne(
       { _id: new Types.ObjectId(input.incomeSourceId), userId: owner, deletedAt: null },
@@ -105,8 +129,9 @@ function toDocumentFields(input: TransactionInput, category: TransactionCategory
     occurredAt: dateKeyToInstant(input.date),
     accountId: oid(input.accountId),
     toAccountId: input.type === 'transfer' ? oid(input.toAccountId) : null,
-    creditCardId: input.type === 'expense' ? oid(input.creditCardId) : null,
+    creditCardId: input.type === 'expense' || input.type === 'card_payment' ? oid(input.creditCardId) : null,
     incomeSourceId: input.type === 'income' ? oid(input.incomeSourceId) : null,
+    investmentId: input.type === 'investment' ? oid(input.investmentId) : null,
     category,
     paymentMethod: input.type === 'expense' ? input.paymentMethod : null,
     recurrence: input.type === 'expense' ? input.recurrence : null,
@@ -174,7 +199,11 @@ export async function updateTransaction(userId: string, id: string, input: Trans
   const owner = new Types.ObjectId(userId);
   const doc = await findOwned(owner, id);
   const before = toDto(doc.toObject() as TransactionLean);
-  const { category } = await resolveReferences(owner, input);
+  const { category } = await resolveReferences(owner, input, {
+    type: doc.type,
+    creditCardId: doc.creditCardId,
+    amountPaise: doc.amountPaise,
+  });
   doc.set(toDocumentFields(input, category));
   await doc.save();
   const after = toDto(doc.toObject() as TransactionLean);

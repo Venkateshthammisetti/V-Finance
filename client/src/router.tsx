@@ -1,4 +1,4 @@
-import { ChartColumn, CreditCard } from 'lucide-react';
+import { ChartColumn } from 'lucide-react';
 import { type ReactNode, lazy, Suspense } from 'react';
 import { createBrowserRouter } from 'react-router';
 import { AppShell } from '@/components/layout/AppShell';
@@ -14,6 +14,9 @@ const AccountsPage = lazy(() => import('@/pages/AccountsPage').then((m) => ({ de
 const AccountDetailPage = lazy(() => import('@/pages/AccountsPage').then((m) => ({ default: m.AccountDetailPage })));
 const GoalsPage = lazy(() => import('@/pages/GoalsPage').then((m) => ({ default: m.GoalsPage })));
 const BudgetPage = lazy(() => import('@/pages/BudgetPage').then((m) => ({ default: m.BudgetPage })));
+const CardsPage = lazy(() => import('@/pages/CardsPage').then((m) => ({ default: m.CardsPage })));
+const InvestmentsPage = lazy(() => import('@/pages/InvestmentsPage').then((m) => ({ default: m.InvestmentsPage })));
+const TaxPage = lazy(() => import('@/pages/TaxPage').then((m) => ({ default: m.TaxPage })));
 const IncomePage = lazy(() => import('@/pages/IncomePage').then((m) => ({ default: m.IncomePage })));
 
 const page = (element: ReactNode) => (
@@ -52,18 +55,10 @@ export const router = createBrowserRouter([
               />
             ),
           },
-          {
-            path: 'cards',
-            element: (
-              <PlaceholderPage
-                title="Credit cards"
-                icon={CreditCard}
-                phase={4}
-                description="Billing cycle, due date, minimum and total due, and payment history. A bill is only marked paid after you confirm it."
-              />
-            ),
-          },
           { path: 'budget', element: page(<BudgetPage />) },
+          { path: 'cards', element: page(<CardsPage />) },
+          { path: 'investments', element: page(<InvestmentsPage />) },
+          { path: 'tax', element: page(<TaxPage />) },
           { path: '*', element: <NotFound /> },
         ],
       },

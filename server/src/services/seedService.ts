@@ -93,6 +93,7 @@ export async function importOpeningProfile(userId: string, now: Date): Promise<v
         currentValuePaise: i.currentValuePaise,
         valuedOn: openingDate,
         monthlySipPaise: i.monthlySipPaise,
+        budgetLineKey: i.budgetLineKey,
         gold: i.gold,
       })),
       { session },

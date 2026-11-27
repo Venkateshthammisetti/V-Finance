@@ -14,6 +14,7 @@ export function toLedgerTransaction(doc: {
   creditCardId?: Types.ObjectId | null;
   category: string;
   incomeSourceId?: Types.ObjectId | null;
+  investmentId?: Types.ObjectId | null;
 }): LedgerTransaction {
   return {
     id: String(doc._id),
@@ -25,6 +26,7 @@ export function toLedgerTransaction(doc: {
     creditCardId: idOrNull(doc.creditCardId),
     category: doc.category,
     incomeSourceId: idOrNull(doc.incomeSourceId),
+    investmentId: idOrNull(doc.investmentId),
   };
 }
 
@@ -36,7 +38,7 @@ export async function loadLedger(userId: string) {
     CreditCard.find({ userId: owner, deletedAt: null }).sort({ createdAt: 1 }).lean(),
     Transaction.find(
       { userId: owner, deletedAt: null },
-      { type: 1, amountPaise: 1, date: 1, accountId: 1, toAccountId: 1, creditCardId: 1, category: 1, incomeSourceId: 1 },
+      { type: 1, amountPaise: 1, date: 1, accountId: 1, toAccountId: 1, creditCardId: 1, category: 1, incomeSourceId: 1, investmentId: 1 },
     ).lean(),
   ]);
 

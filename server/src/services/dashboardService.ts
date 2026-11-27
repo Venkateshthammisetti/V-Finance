@@ -19,10 +19,11 @@ import {
   toISTDate,
 } from '@vfin/shared';
 import { Types } from 'mongoose';
-import { Budget, Investment, Transaction } from '../models/finance.js';
+import { Budget, Transaction } from '../models/finance.js';
 import { User } from '../models/User.js';
 import { listIncomeSources } from './accountService.js';
 import { listGoals } from './planningService.js';
+import { listCards, listInvestments } from './portfolioService.js';
 import { loadLedger } from './ledgerService.js';
 
 export interface DashboardService {
@@ -61,9 +62,10 @@ export const mongoDashboardService: DashboardService = {
     const today = toISTDate(now);
     const currentMonth: YearMonth = { year: today.year, month: today.month };
 
-    const [ledger, investments, goals, budget, recurring] = await Promise.all([
+    const [ledger, investments, cards, goals, budget, recurring] = await Promise.all([
       loadLedger(userId),
-      Investment.find({ userId: owner, deletedAt: null }).lean(),
+      listInvestments(userId),
+      listCards(userId, now),
       listGoals(userId, now),
       Budget.findOne({ userId: owner }).lean(),
       Transaction.find(
@@ -96,30 +98,36 @@ export const mongoDashboardService: DashboardService = {
     }
 
     const upcoming: UpcomingItem[] = [];
-    for (const card of ledger.cards) {
-      const outstanding = ledger.balances.cards.get(String(card._id)) ?? 0;
-      if (outstanding <= 0) continue;
+    const CARD_DETAIL = {
+      no_statement: 'Due date not set. Add the statement to get a reminder',
+      unpaid: 'Unpaid. Record the payment once you have paid',
+      overdue: 'Past the due date. Record the payment once you have paid',
+      minimum_paid: 'Minimum paid. The rest is still owed',
+      paid: 'Paid',
+    } as const;
+    for (const card of cards) {
+      if (card.amountDuePaise <= 0) continue;
       upcoming.push({
-        id: `card:${String(card._id)}`,
+        id: `card:${card.id}`,
         title: `${card.name} bill`,
-        detail: card.dueDate ? 'Unpaid. Confirm it once you have paid' : 'Due date not set. Add it to get a reminder',
+        detail: CARD_DETAIL[card.status],
         direction: 'out',
         category: 'credit_card',
-        amountPaise: outstanding,
+        amountPaise: card.amountDuePaise,
         when: card.dueDate ? { kind: 'date', date: card.dueDate } : { kind: 'unscheduled' },
-        needsAttention: card.dueDate === null,
+        needsAttention: card.status === 'no_statement' || card.status === 'overdue' || card.dueDate === null,
       });
     }
     for (const inv of investments) {
       if (!inv.monthlySipPaise) continue;
       upcoming.push({
-        id: `sip:${String(inv._id)}`,
+        id: `sip:${inv.id}`,
         title: `${inv.name} SIP`,
-        detail: 'SIP date not set',
+        detail: inv.sipDay ? `Every month on day ${inv.sipDay}` : 'SIP date not set',
         direction: 'out',
         category: 'sip',
         amountPaise: inv.monthlySipPaise,
-        when: { kind: 'unscheduled' },
+        when: inv.sipDay ? { kind: 'date', date: nextRecurringDate(today, inv.sipDay) } : { kind: 'unscheduled' },
         needsAttention: false,
       });
     }
@@ -153,10 +161,10 @@ export const mongoDashboardService: DashboardService = {
         balancePaise: ledger.balances.accounts.get(String(a._id))!.balancePaise,
       })),
       investments: investments.map((inv) => ({
-        id: String(inv._id),
+        id: inv.id,
         label: inv.name,
         assetClass: inv.assetClass,
-        valuePaise: inv.currentValuePaise,
+        valuePaise: inv.currentValuePaise, // latest manual valuation + later purchases
       })),
       liabilities: ledger.cards.map((card) => ({
         id: String(card._id),

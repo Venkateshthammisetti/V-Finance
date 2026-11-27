@@ -86,6 +86,9 @@ export function buildDemoSnapshot(asOf: Date): DashboardSnapshot {
     incomePaise: rupees(1_30_000),
     expensesPaise: rupees(57_600),
     transfersPaise: 0,
+    cardPaymentsPaise: 0,
+    investedPaise: 0,
+    investedByHolding: {},
     incomeBySource: { sap_salary: rupees(55_000), art_academy: rupees(75_000) },
     otherIncomeByCategory: {},
     expensesByCategory: {

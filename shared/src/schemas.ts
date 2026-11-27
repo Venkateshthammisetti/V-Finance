@@ -83,13 +83,37 @@ const transferInput = z
     message: 'Choose a different account to transfer to',
   });
 
-export const transactionInputSchema = z.discriminatedUnion('type', [incomeInput, expenseInput, transferInput]);
+const cardPaymentInput = z.object({
+  type: z.literal('card_payment'),
+  amountPaise,
+  date: dateKey,
+  accountId: objectId,
+  creditCardId: objectId,
+  notes,
+});
+
+const investmentInput = z.object({
+  type: z.literal('investment'),
+  amountPaise,
+  date: dateKey,
+  accountId: objectId,
+  investmentId: objectId,
+  notes,
+});
+
+export const transactionInputSchema = z.discriminatedUnion('type', [
+  incomeInput,
+  expenseInput,
+  transferInput,
+  cardPaymentInput,
+  investmentInput,
+]);
 export type TransactionInput = z.infer<typeof transactionInputSchema>;
 export type TransactionFormValues = z.input<typeof transactionInputSchema>;
 
 export const transactionListQuerySchema = z.object({
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM').optional(),
-  type: z.enum(['income', 'expense', 'transfer']).optional(),
+  type: z.enum(['income', 'expense', 'transfer', 'card_payment', 'investment']).optional(),
   accountId: objectId.optional(),
   creditCardId: objectId.optional(),
 });
@@ -171,3 +195,91 @@ export const allocationConfirmSchema = z.object({
     .max(30),
 });
 export type AllocationConfirm = z.infer<typeof allocationConfirmSchema>;
+
+/* ---------------------------------------------------------------- Phase 4 */
+
+const optionalPaise = z.number().int('Use whole paise').min(0).max(MAX_TRANSACTION_PAISE).nullable();
+
+export const creditCardInputSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Enter a name').max(80),
+    bankName: z.string().trim().max(80).nullable().default(null),
+    creditLimitPaise: optionalPaise.default(null),
+    billingDay: z.number().int().min(1).max(31).nullable().default(null),
+    /** Latest statement. Entering it never marks anything paid. */
+    statementDate: dateKey.nullable().default(null),
+    statementBalancePaise: optionalPaise.default(null),
+    minimumDuePaise: optionalPaise.default(null),
+    dueDate: dateKey.nullable().default(null),
+  })
+  .superRefine((v, ctx) => {
+    if ((v.statementBalancePaise === null) !== (v.statementDate === null)) {
+      ctx.addIssue({ code: 'custom', path: ['statementDate'], message: 'Enter both the statement date and the statement amount' });
+    }
+    if (v.minimumDuePaise !== null && v.statementBalancePaise !== null && v.minimumDuePaise > v.statementBalancePaise) {
+      ctx.addIssue({ code: 'custom', path: ['minimumDuePaise'], message: 'The minimum due cannot exceed the statement amount' });
+    }
+    if (v.dueDate && v.statementDate && v.dueDate < v.statementDate) {
+      ctx.addIssue({ code: 'custom', path: ['dueDate'], message: 'The due date comes after the statement date' });
+    }
+  });
+export type CreditCardInput = z.infer<typeof creditCardInputSchema>;
+
+export const newCreditCardSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  bankName: z.string().trim().max(80).nullable().default(null),
+  creditLimitPaise: optionalPaise.default(null),
+  openingOutstandingPaise: z.number().int().min(0).max(MAX_TRANSACTION_PAISE),
+  openingDate: dateKey,
+});
+
+const goldDetails = z.object({
+  weightMg: z.number().int().min(0).max(1_000_000_000),
+  purity: z.enum(['24K', '22K', '18K']),
+  pricePerGramPaise: z.number().int().min(0).max(MAX_TRANSACTION_PAISE),
+});
+
+export const investmentInputSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Enter a name').max(80),
+    assetClass: z.enum(['mutual_fund', 'stock', 'gold', 'fixed_deposit', 'other_investment']),
+    /** Amount invested so far, when known. Unknown leaves profit/loss blank. */
+    investedPaise: optionalPaise.default(null),
+    currentValuePaise: z.number().int().min(0).max(MAX_TRANSACTION_PAISE),
+    valuedOn: dateKey,
+    monthlySipPaise: optionalPaise.default(null),
+    sipDay: z.number().int().min(1).max(28).nullable().default(null),
+    budgetLineKey: z.string().regex(/^[a-z0-9_]{1,40}$/).nullable().default(null),
+    gold: goldDetails.nullable().default(null),
+  })
+  .superRefine((v, ctx) => {
+    if ((v.assetClass === 'gold') !== Boolean(v.gold)) {
+      ctx.addIssue({ code: 'custom', path: ['gold'], message: 'Gold holdings need weight, purity and price; others must not have them' });
+    }
+  });
+export type InvestmentInput = z.infer<typeof investmentInputSchema>;
+
+export const investmentUpdateSchema = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    investedPaise: optionalPaise,
+    monthlySipPaise: optionalPaise,
+    sipDay: z.number().int().min(1).max(28).nullable(),
+    budgetLineKey: z.string().regex(/^[a-z0-9_]{1,40}$/).nullable(),
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
+
+/** A manual revaluation. For gold, send weight and price; the value is computed from them. */
+export const valuationInputSchema = z.union([
+  z.object({ valuePaise: z.number().int().min(0).max(MAX_TRANSACTION_PAISE), date: dateKey }),
+  z.object({ gold: goldDetails, date: dateKey }),
+]);
+export type ValuationInput = z.infer<typeof valuationInputSchema>;
+
+export const taxSettingsSchema = z.object({
+  /** Effective rate on academy profit, in basis points (1500 = 15%). */
+  estimatedRateBp: z.number().int().min(0).max(10_000),
+  operatingReserveTargetPaise: z.number().int().min(0).max(MAX_TRANSACTION_PAISE),
+});
+export type TaxSettingsInput = z.infer<typeof taxSettingsSchema>;

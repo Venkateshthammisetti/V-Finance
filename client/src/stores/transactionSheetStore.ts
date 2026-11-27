@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { type TransactionDto } from '@/features/finance/api';
 
-export type SheetType = 'income' | 'expense' | 'transfer';
+export type SheetType = 'income' | 'expense' | 'transfer' | 'card_payment' | 'investment';
 
 interface TransactionSheetState {
   open: boolean;

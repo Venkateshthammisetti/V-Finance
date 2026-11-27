@@ -12,3 +12,6 @@ export * from './income.js';
 export * from './dashboard.js';
 export * from './demo.js';
 export * from './allocation.js';
+export * from './cards.js';
+export * from './investments.js';
+export * from './tax.js';

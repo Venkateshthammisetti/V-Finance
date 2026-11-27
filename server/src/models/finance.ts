@@ -3,8 +3,10 @@
  * Balances and outstanding amounts are never stored — they are derived from the ledger.
  */
 import {
+  CARD_PAYMENT_CATEGORY,
   EXPENSE_CATEGORY_KEYS,
   INCOME_CATEGORY_KEYS,
+  INVESTMENT_CATEGORY,
   PAYMENT_METHOD_KEYS,
   TRANSFER_CATEGORY,
 } from '@vfin/shared';
@@ -46,6 +48,9 @@ const creditCardSchema = new Schema(
     openingOutstandingPaise: paise({ min: 0 }),
     openingDate: { ...dateKeyField, immutable: true },
     billingDay: { type: Number, min: 1, max: 31, default: null },
+    /** Latest statement entered by the user. Paid status comes only from recorded payments. */
+    statementDate: { type: String, match: /^\d{4}-\d{2}-\d{2}$/, default: null },
+    statementBalancePaise: paiseOrNull({ min: 0 }),
     dueDate: { type: String, match: /^\d{4}-\d{2}-\d{2}$/, default: null },
     minimumDuePaise: paiseOrNull({ min: 0 }),
     deletedAt: softDeleteField,
@@ -88,6 +93,9 @@ const investmentSchema = new Schema(
     currentValuePaise: paise({ min: 0 }),
     valuedOn: dateKeyField,
     monthlySipPaise: paiseOrNull({ min: 0 }),
+    sipDay: { type: Number, min: 1, max: 28, default: null },
+    /** Budget line this holding fulfils (e.g. mf_sip), so purchases count towards that line. */
+    budgetLineKey: { type: String, default: null, maxlength: 40 },
     gold: {
       type: new Schema(
         {
@@ -151,7 +159,7 @@ export const Budget = model('Budget', budgetSchema);
 const transactionSchema = new Schema(
   {
     userId: userIdField,
-    type: { type: String, enum: ['income', 'expense', 'transfer'], required: true },
+    type: { type: String, enum: ['income', 'expense', 'transfer', 'card_payment', 'investment'], required: true },
     amountPaise: paise({ min: 1 }),
     /** IST calendar day */
     date: dateKeyField,
@@ -163,10 +171,11 @@ const transactionSchema = new Schema(
     toAccountId: objectIdOrNull('Account'),
     creditCardId: objectIdOrNull('CreditCard'),
     incomeSourceId: objectIdOrNull('IncomeSource'),
+    investmentId: objectIdOrNull('Investment'),
     category: {
       type: String,
       required: true,
-      enum: [...EXPENSE_CATEGORY_KEYS, ...INCOME_CATEGORY_KEYS, TRANSFER_CATEGORY],
+      enum: [...EXPENSE_CATEGORY_KEYS, ...INCOME_CATEGORY_KEYS, TRANSFER_CATEGORY, CARD_PAYMENT_CATEGORY, INVESTMENT_CATEGORY],
     },
     paymentMethod: { type: String, enum: [...PAYMENT_METHOD_KEYS, null], default: null },
     recurrence: {
@@ -268,3 +277,30 @@ const allocationSchema = new Schema(
 allocationSchema.index({ userId: 1, monthKey: 1 });
 allocationSchema.index({ userId: 1, batchKey: 1, lineKey: 1 }, { unique: true });
 export const Allocation = model('Allocation', allocationSchema);
+
+/* ---------------------------------------------------- InvestmentValuation */
+
+/** Manual valuation history. The latest one, plus later purchases, is the current value. */
+const investmentValuationSchema = new Schema(
+  {
+    userId: userIdField,
+    investmentId: { type: Schema.Types.ObjectId, ref: 'Investment', required: true },
+    valuePaise: paise({ min: 0 }),
+    date: dateKeyField,
+    source: { type: String, enum: ['opening', 'manual'], required: true },
+    gold: {
+      type: new Schema(
+        {
+          weightMg: { type: Number, required: true, min: 0 },
+          purity: { type: String, enum: ['24K', '22K', '18K'], required: true },
+          pricePerGramPaise: paise({ min: 0 }),
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
+  },
+  schemaOptions,
+);
+investmentValuationSchema.index({ userId: 1, investmentId: 1, date: -1 });
+export const InvestmentValuation = model('InvestmentValuation', investmentValuationSchema);
