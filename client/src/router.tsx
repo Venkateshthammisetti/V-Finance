@@ -1,5 +1,5 @@
-import { ArrowLeftRight, ChartColumn, CreditCard, Goal, Landmark, Wallet } from 'lucide-react';
-import { lazy, Suspense } from 'react';
+import { ChartColumn, CreditCard } from 'lucide-react';
+import { type ReactNode, lazy, Suspense } from 'react';
 import { createBrowserRouter } from 'react-router';
 import { AppShell } from '@/components/layout/AppShell';
 import { NotFound, RequireSession } from '@/components/layout/RouteGuards';
@@ -8,6 +8,17 @@ import { PlaceholderPage } from '@/pages/PlaceholderPage';
 
 // Login pulls in Firebase, react-hook-form and zod; only signed-out users need them.
 const LoginPage = lazy(() => import('@/features/auth/LoginPage').then((m) => ({ default: m.LoginPage })));
+// Finance pages carry forms and validation schemas; load them on first visit.
+const TransactionsPage = lazy(() => import('@/pages/TransactionsPage').then((m) => ({ default: m.TransactionsPage })));
+const AccountsPage = lazy(() => import('@/pages/AccountsPage').then((m) => ({ default: m.AccountsPage })));
+const AccountDetailPage = lazy(() => import('@/pages/AccountsPage').then((m) => ({ default: m.AccountDetailPage })));
+const GoalsPage = lazy(() => import('@/pages/GoalsPage').then((m) => ({ default: m.GoalsPage })));
+const BudgetPage = lazy(() => import('@/pages/BudgetPage').then((m) => ({ default: m.BudgetPage })));
+const IncomePage = lazy(() => import('@/pages/IncomePage').then((m) => ({ default: m.IncomePage })));
+
+const page = (element: ReactNode) => (
+  <Suspense fallback={<div className="h-48 animate-pulse rounded-panel border border-line bg-surface" />}>{element}</Suspense>
+);
 
 export const router = createBrowserRouter([
   {
@@ -25,39 +36,11 @@ export const router = createBrowserRouter([
         element: <AppShell />,
         children: [
           { index: true, element: <DashboardPage /> },
-          {
-            path: 'transactions',
-            element: (
-              <PlaceholderPage
-                title="Transactions"
-                icon={ArrowLeftRight}
-                phase={2}
-                description="Record income, expenses and transfers between HDFC and SBI. Transfers move money between your own accounts, so they will never count as income or spending."
-              />
-            ),
-          },
-          {
-            path: 'goals',
-            element: (
-              <PlaceholderPage
-                title="Goals"
-                icon={Goal}
-                phase={3}
-                description="Track the emergency fund, car down payment and house fund with a history of confirmed contributions."
-              />
-            ),
-          },
-          {
-            path: 'accounts',
-            element: (
-              <PlaceholderPage
-                title="Accounts"
-                icon={Landmark}
-                phase={2}
-                description="See each account's opening balance, current balance and transaction history."
-              />
-            ),
-          },
+          { path: 'transactions', element: page(<TransactionsPage />) },
+          { path: 'income', element: page(<IncomePage />) },
+          { path: 'accounts/:id', element: page(<AccountDetailPage />) },
+          { path: 'goals', element: page(<GoalsPage />) },
+          { path: 'accounts', element: page(<AccountsPage />) },
           {
             path: 'analytics',
             element: (
@@ -80,17 +63,7 @@ export const router = createBrowserRouter([
               />
             ),
           },
-          {
-            path: 'budget',
-            element: (
-              <PlaceholderPage
-                title="Budget"
-                icon={Wallet}
-                phase={3}
-                description="Edit the monthly allocation and get a recommendation on the 21st based on money actually received."
-              />
-            ),
-          },
+          { path: 'budget', element: page(<BudgetPage />) },
           { path: '*', element: <NotFound /> },
         ],
       },

@@ -1,16 +1,37 @@
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
-import { cn } from '@/lib/utils';
-import { QUICK_ACTIONS } from './nav';
+import { useIsLive, useSetup } from '@/features/finance/api';
+import { useContributionSheet } from '@/stores/contributionSheetStore';
+import { useTransactionSheet } from '@/stores/transactionSheetStore';
+import { QUICK_ACTIONS, type QuickAction } from './nav';
 
 interface QuickActionsProps {
   /** "fab" floats above the tab bar on phones; "sidebar" is a full-width button. */
   placement: 'fab' | 'sidebar';
 }
 
+/** Actions that open the transaction sheet; the rest arrive with goals (Phase 3) and investments (Phase 4). */
+const SHEET_TYPE: Partial<Record<QuickAction['id'], 'income' | 'expense' | 'transfer'>> = {
+  income: 'income',
+  expense: 'expense',
+  transfer: 'transfer',
+};
+const LATER_PHASE: Partial<Record<QuickAction['id'], number>> = { investment: 4 };
+
 export function QuickActions({ placement }: QuickActionsProps) {
   const [open, setOpen] = useState(false);
+  const live = useIsLive();
+  const { data: setup } = useSetup();
+  const openCreate = useTransactionSheet((s) => s.openCreate);
+  const openContribution = useContributionSheet((s) => s.openFor);
+  const ready = live && Boolean(setup?.seeded);
+
+  const description = !live
+    ? 'Sign in to record transactions. Demo mode is read-only.'
+    : !setup?.seeded
+      ? 'Import your opening figures on Home first.'
+      : undefined;
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -34,32 +55,38 @@ export function QuickActions({ placement }: QuickActionsProps) {
           </button>
         )}
       </SheetTrigger>
-      <SheetContent
-        title="Add a record"
-        description="Recording opens in Phase 2, together with accounts and transactions."
-      >
+      <SheetContent title="Add a record" description={description}>
         <ul className="grid gap-1.5">
-          {QUICK_ACTIONS.map(({ id, label, hint, icon: Icon }) => (
-            <li key={id}>
-              <button
-                type="button"
-                disabled
-                className={cn(
-                  'flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left',
-                  'disabled:cursor-not-allowed',
-                )}
-              >
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2 text-ink-2">
-                  <Icon className="size-5" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium text-ink">{label}</span>
-                  <span className="block text-sm text-ink-3">{hint}</span>
-                </span>
-                <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs text-ink-3">Phase 2</span>
-              </button>
-            </li>
-          ))}
+          {QUICK_ACTIONS.map(({ id, label, hint, icon: Icon }) => {
+            const sheetType = SHEET_TYPE[id];
+            const laterPhase = LATER_PHASE[id];
+            const enabled = ready && (Boolean(sheetType) || id === 'contribution');
+            return (
+              <li key={id}>
+                <button
+                  type="button"
+                  disabled={!enabled}
+                  onClick={() => {
+                    setOpen(false);
+                    if (sheetType) openCreate(sheetType);
+                    else if (id === 'contribution') openContribution();
+                  }}
+                  className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
+                >
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2 text-ink-2">
+                    <Icon className="size-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium text-ink">{label}</span>
+                    <span className="block text-sm text-ink-3">{hint}</span>
+                  </span>
+                  {laterPhase ? (
+                    <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs text-ink-3">Phase {laterPhase}</span>
+                  ) : null}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </SheetContent>
     </Sheet>

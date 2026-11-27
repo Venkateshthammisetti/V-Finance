@@ -1,13 +1,20 @@
 import { env } from './env';
 
+export interface FieldError {
+  path: string;
+  message: string;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly fields: FieldError[];
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, fields: FieldError[] = []) {
     super(message);
     this.status = status;
     this.code = code;
+    this.fields = fields;
   }
 }
 
@@ -35,8 +42,8 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const error = (body as { error?: { code?: string; message?: string } } | null)?.error;
-    throw new ApiError(response.status, error?.code ?? 'unknown', error?.message ?? 'Request failed');
+    const error = (body as { error?: { code?: string; message?: string; fields?: FieldError[] } } | null)?.error;
+    throw new ApiError(response.status, error?.code ?? 'unknown', error?.message ?? 'Request failed', error?.fields ?? []);
   }
   return body as T;
 }

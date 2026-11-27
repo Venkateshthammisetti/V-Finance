@@ -4,16 +4,12 @@
  * charts have something to draw. The summary is flagged `isSample: true`
  * and the UI labels it as sample data.
  */
-import {
-  type DashboardSnapshot,
-  type MonthRecord,
-  type UpcomingItem,
-  expectedIncomeItem,
-} from './dashboard.js';
+import { type DashboardSnapshot, type MonthRecord, type UpcomingItem } from './dashboard.js';
+import { type MonthFlows } from './ledger.js';
 import { rupees } from './money.js';
 import { computeNetWorth } from './netWorth.js';
 import { SEED_PROFILE } from './seed.js';
-import { addMonths, toISTDate } from './time.js';
+import { addMonths, formatYearMonthKey, toISTDate } from './time.js';
 
 /** Oldest → newest; the last entry is the current month. Rupees, illustrative only. */
 const SAMPLE_MONTHS: readonly { income: number; expenses: number }[] = [
@@ -82,16 +78,27 @@ export function buildDemoSnapshot(asOf: Date): DashboardSnapshot {
           needsAttention: false,
         }),
       ),
-    ...profile.incomeSources.map((source) =>
-      expectedIncomeItem(today, {
-        id: source.key,
-        name: source.name,
-        expectedPaise: source.expectedMonthlyPaise,
-        window: source.window,
-        accountName: accountName(source.receivingAccountKey),
-      }),
-    ),
   ];
+
+  // Sample current-month breakdown; totals match the last SAMPLE_MONTHS entry (₹1,30,000 in, ₹57,600 out).
+  const currentFlows: MonthFlows = {
+    monthKey: formatYearMonthKey(currentMonth),
+    incomePaise: rupees(1_30_000),
+    expensesPaise: rupees(57_600),
+    transfersPaise: 0,
+    incomeBySource: { sap_salary: rupees(55_000), art_academy: rupees(75_000) },
+    otherIncomeByCategory: {},
+    expensesByCategory: {
+      rent: rupees(15_000),
+      teacher_payments: rupees(12_000),
+      food: rupees(9_000),
+      shopping: rupees(6_000),
+      family: rupees(4_500),
+      fuel: rupees(4_400),
+      academy_expenses: rupees(3_500),
+      utilities: rupees(3_200),
+    },
+  };
 
   // Walk net worth backwards from today's real figure using each sample month's net savings.
   const months: MonthRecord[] = [];
@@ -139,5 +146,17 @@ export function buildDemoSnapshot(asOf: Date): DashboardSnapshot {
       .filter((line) => line.kind === 'invest' || line.kind === 'save')
       .map((line) => ({ key: line.key, label: line.label, plannedPaise: line.plannedPaise })),
     upcoming,
+    income: {
+      sources: profile.incomeSources.map((source) => ({
+        id: source.key,
+        name: source.name,
+        kind: source.kind,
+        expectedMonthlyPaise: source.expectedMonthlyPaise,
+        expectedBasis: source.expectedBasis,
+        window: source.window,
+        accountName: accountName(source.receivingAccountKey),
+      })),
+      currentFlows,
+    },
   };
 }

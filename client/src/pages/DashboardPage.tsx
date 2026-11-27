@@ -2,6 +2,9 @@ import { type CalendarDate, formatMonth } from '@vfin/shared';
 import { FlaskConical, RefreshCw } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { Button } from '@/components/ui/button';
+import { AllocationPrompt } from '@/features/dashboard/AllocationPrompt';
+import { ImportPanel } from '@/features/dashboard/ImportPanel';
+import { IncomePanel } from '@/features/dashboard/IncomePanel';
 import { AccountsPanel, GoalsPanel, SavingsPlanPanel, UpcomingPanel } from '@/features/dashboard/ListPanels';
 import { MonthPanel } from '@/features/dashboard/MonthPanel';
 import { NetWorthPanel } from '@/features/dashboard/NetWorthPanel';
@@ -36,8 +39,8 @@ function SampleDataNotice() {
       <FlaskConical className="mt-0.5 size-[1.125rem] shrink-0 text-warn" />
       <p>
         <span className="font-medium text-ink">Sample data.</span> Balances, investments, the card and goals are your
-        opening figures. Monthly income, expenses and the trend history are illustrative until you start recording
-        transactions in Phase 2.
+        opening figures. Monthly income, expenses and the trend history are illustrative. Sign in to work with your own
+        records.
       </p>
     </div>
   );
@@ -69,14 +72,31 @@ export function DashboardPage() {
     );
   }
 
+  const header = (
+    <header className="flex flex-col gap-1">
+      <h1 className="text-[1.625rem] font-semibold tracking-[-0.025em] sm:text-[2rem]">{greeting()}</h1>
+      <p className="text-[0.9375rem] text-ink-3">
+        {status === 'demo'
+          ? 'Demo mode. Connect Firebase to sign in.'
+          : data
+            ? "Here's where your money stands."
+            : 'One step before your dashboard is ready.'}
+      </p>
+    </header>
+  );
+
+  if (!data) {
+    return (
+      <div className="flex flex-col gap-4 sm:gap-5">
+        {header}
+        <ImportPanel />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-4 sm:gap-5">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-[1.625rem] font-semibold tracking-[-0.025em] sm:text-[2rem]">{greeting()}</h1>
-        <p className="text-[0.9375rem] text-ink-3">
-          {status === 'demo' ? 'Demo mode. Connect Firebase to sign in.' : "Here's where your money stands."}
-        </p>
-      </header>
+      {header}
 
       {data.isSample ? <SampleDataNotice /> : null}
 
@@ -90,6 +110,7 @@ export function DashboardPage() {
             previous={data.previous}
             comparison={data.comparison}
           />
+          <IncomePanel income={data.income} academy={data.academy} linkToDetails={!data.isSample} />
           <Suspense fallback={<ChartSkeleton />}>
             <CashflowChart data={data.cashflow} />
           </Suspense>
@@ -98,6 +119,7 @@ export function DashboardPage() {
           </Suspense>
         </div>
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
+          <AllocationPrompt month={data.currentMonth} />
           <UpcomingPanel items={data.upcoming} />
           <GoalsPanel goals={data.goals} />
           <SavingsPlanPanel lines={data.savingsPlan} totalPaise={data.savingsPlanTotalPaise} />

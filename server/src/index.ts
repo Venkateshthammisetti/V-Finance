@@ -3,7 +3,7 @@ import { loadEnv } from './config/env.js';
 import { connectDatabase, databaseState, disconnectDatabase } from './db/connect.js';
 import { createFirebaseVerifier } from './lib/firebase.js';
 import { logger } from './lib/logger.js';
-import { seedDashboardService } from './services/dashboardService.js';
+import { mongoDashboardService } from './services/dashboardService.js';
 import { mongoUserService } from './services/userService.js';
 
 async function main(): Promise<void> {
@@ -13,7 +13,7 @@ async function main(): Promise<void> {
   const app = createApp({
     verifier: createFirebaseVerifier(env.FIREBASE_SERVICE_ACCOUNT_BASE64),
     users: mongoUserService,
-    dashboard: seedDashboardService,
+    dashboard: mongoDashboardService,
     corsOrigins: env.CORS_ORIGINS,
     allowedUids: env.ALLOWED_FIREBASE_UIDS,
     databaseState,

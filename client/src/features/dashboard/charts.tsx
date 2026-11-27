@@ -178,6 +178,17 @@ export function NetWorthTrendChart({ data }: { data: NetWorthPoint[] }) {
   const last = rows.at(-1);
   const change = first && last ? last.netWorthPaise - first.netWorthPaise : 0;
 
+  if (rows.length < 2) {
+    return (
+      <Panel aria-labelledby="networth-trend-heading">
+        <PanelHeader id="networth-trend-heading" title="Net worth trend" hint="Month-end net worth after liabilities" />
+        <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-ink-3">
+          The trend starts once a month has closed. Month-end snapshots arrive with reports in Phase 5.
+        </p>
+      </Panel>
+    );
+  }
+
   return (
     <ChartFrame
       labelId="networth-trend-heading"

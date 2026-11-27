@@ -1,7 +1,12 @@
-import { LogOut } from 'lucide-react';
+import { LogOut, Menu } from 'lucide-react';
+import { lazy, Suspense, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
+import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
+import { Toaster, useToast } from '@/components/ui/toast';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/authStore';
+import { useContributionSheet } from '@/stores/contributionSheetStore';
+import { useTransactionSheet } from '@/stores/transactionSheetStore';
 import { PRIMARY_NAV, SECONDARY_NAV } from './nav';
 import { QuickActions } from './QuickActions';
 import { ThemeToggle } from './ThemeToggle';
@@ -72,12 +77,54 @@ function Sidebar() {
   );
 }
 
+/** Phones show five tabs; everything else lives in this menu. */
+function MoreMenu() {
+  const [open, setOpen] = useState(false);
+  const status = useAuthStore((s) => s.status);
+  const signOut = useAuthStore((s) => s.signOut);
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger asChild>
+        <button type="button" className="grid size-10 place-items-center rounded-xl text-ink-2 hover:bg-surface-2" aria-label="More pages">
+          <Menu className="size-5" />
+        </button>
+      </SheetTrigger>
+      <SheetContent title="More">
+        <nav aria-label="More" className="flex flex-col gap-1">
+          {SECONDARY_NAV.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              onClick={() => setOpen(false)}
+              className={({ isActive }) =>
+                cn('flex h-12 items-center gap-3 rounded-xl px-3 text-[0.9375rem]', isActive ? 'bg-surface-2 font-medium text-ink' : 'text-ink-2 hover:bg-surface-2')
+              }
+            >
+              <Icon className="size-5" />
+              {label}
+            </NavLink>
+          ))}
+          <div className="mt-2 flex items-center justify-between border-t border-line pt-3">
+            <ThemeToggle showLabel />
+            {status === 'signed-in' ? (
+              <button type="button" onClick={() => void signOut()} className="flex h-10 items-center gap-2 rounded-xl px-2.5 text-sm text-ink-2 hover:bg-surface-2">
+                <LogOut className="size-[1.125rem]" />
+                Sign out
+              </button>
+            ) : null}
+          </div>
+        </nav>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
 function MobileTopBar() {
   return (
     <header className="pt-safe sticky top-0 z-30 border-b border-line/70 bg-bg/85 backdrop-blur-md lg:hidden">
       <div className="flex h-14 items-center justify-between px-4">
         <Wordmark />
-        <ThemeToggle />
+        <MoreMenu />
       </div>
     </header>
   );
@@ -123,7 +170,23 @@ function BottomTabs() {
   );
 }
 
+// The sheet pulls in the form library and validation schemas; load it the first time it is opened.
+const TransactionSheet = lazy(() =>
+  import('@/features/finance/TransactionSheet').then((m) => ({ default: m.TransactionSheet })),
+);
+const ContributionSheet = lazy(() =>
+  import('@/features/finance/ContributionSheet').then((m) => ({ default: m.ContributionSheet })),
+);
+
 export function AppShell() {
+  const sheetOpen = useTransactionSheet((s) => s.open);
+  const [sheetRequested, setSheetRequested] = useState(false);
+  if (sheetOpen && !sheetRequested) setSheetRequested(true);
+  const contributionOpen = useContributionSheet((s) => s.open);
+  const [contributionRequested, setContributionRequested] = useState(false);
+  if (contributionOpen && !contributionRequested) setContributionRequested(true);
+  const showToast = useToast((s) => s.show);
+
   return (
     <div className="flex min-h-dvh">
       <Sidebar />
@@ -135,6 +198,17 @@ export function AppShell() {
       </div>
       <QuickActions placement="fab" />
       <BottomTabs />
+      {sheetRequested ? (
+        <Suspense fallback={null}>
+          <TransactionSheet onSaved={showToast} />
+        </Suspense>
+      ) : null}
+      {contributionRequested ? (
+        <Suspense fallback={null}>
+          <ContributionSheet onSaved={showToast} />
+        </Suspense>
+      ) : null}
+      <Toaster />
     </div>
   );
 }

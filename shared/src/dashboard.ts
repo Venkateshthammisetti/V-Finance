@@ -1,15 +1,17 @@
 import { type MonthComparison, type MonthTotals, compareMonthTotals, computeMonthTotals } from './cashflow.js';
 import { type GoalInput, type GoalProgress, computeGoalProgress } from './goals.js';
+import { type IncomeProgress, computeIncomeProgress } from './income.js';
+import { type AcademyMonth, type MonthFlows, computeAcademyMonth } from './ledger.js';
 import { type BasisPoints, type Paise, ratioBp, sumPaise } from './money.js';
 import { type AssetHolding, type Liability, type NetWorthBreakdown, computeNetWorth } from './netWorth.js';
-import { type AccountType } from './seed.js';
+import { type AccountType, type IncomeKind } from './seed.js';
 import {
   type CalendarDate,
   type DayWindow,
   type YearMonth,
+  addMonths,
   compareYearMonth,
   formatYearMonthKey,
-  nextWindowMonth,
   toISTDate,
 } from './time.js';
 
@@ -45,11 +47,30 @@ export interface UpcomingItem {
   title: string;
   detail: string;
   direction: 'in' | 'out';
-  category: 'credit_card' | 'sip' | 'income';
+  category: 'credit_card' | 'sip' | 'income' | 'recurring';
   amountPaise: Paise;
   when: UpcomingWhen;
   /** Something the user must act on, such as a missing due date. */
   needsAttention: boolean;
+}
+
+export interface IncomeSourceRef {
+  id: string;
+  name: string;
+  kind: IncomeKind;
+  expectedMonthlyPaise: Paise;
+  expectedBasis: 'in_hand' | 'net_profit';
+  window: DayWindow;
+  accountName: string;
+}
+
+export interface IncomeSourceSummary extends IncomeProgress {
+  id: string;
+  name: string;
+  kind: IncomeKind;
+  expectedBasis: 'in_hand' | 'net_profit';
+  window: DayWindow;
+  accountName: string;
 }
 
 export interface DashboardSnapshot {
@@ -62,7 +83,9 @@ export interface DashboardSnapshot {
   months: MonthRecord[];
   goals: GoalInput[];
   savingsPlan: SavingsPlanLine[];
+  /** Bills and SIPs. Expected income items are generated from `income`. */
   upcoming: UpcomingItem[];
+  income: { sources: IncomeSourceRef[]; currentFlows: MonthFlows } | null;
 }
 
 export interface CashflowPoint {
@@ -95,6 +118,64 @@ export interface DashboardSummary {
   accounts: AccountBalance[];
   goals: GoalProgress[];
   upcoming: UpcomingItem[];
+  income: IncomeSourceSummary[];
+  /** Present when there is a business income source. */
+  academy: (AcademyMonth & { expectedProfitPaise: Paise }) | null;
+}
+
+export function buildIncomeSummary(
+  sources: readonly IncomeSourceRef[],
+  flows: MonthFlows,
+  today: CalendarDate,
+): { income: IncomeSourceSummary[]; academy: DashboardSummary['academy'] } {
+  const business = sources.find((s) => s.kind === 'business') ?? null;
+  const academyMonth = computeAcademyMonth(flows, business?.id ?? null);
+
+  const income = sources.map((source): IncomeSourceSummary => {
+    // Salary is measured by what was credited; the academy by actual profit, because its expectation is net profit.
+    const actual = source.kind === 'business' ? academyMonth.profitPaise : (flows.incomeBySource[source.id] ?? 0);
+    return {
+      id: source.id,
+      name: source.name,
+      kind: source.kind,
+      expectedBasis: source.expectedBasis,
+      window: source.window,
+      accountName: source.accountName,
+      ...computeIncomeProgress(source.expectedMonthlyPaise, actual, today, source.window),
+    };
+  });
+
+  return {
+    income,
+    academy: business ? { ...academyMonth, expectedProfitPaise: business.expectedMonthlyPaise } : null,
+  };
+}
+
+/** Expected-income reminders: this month's window while it is still open and unmet, otherwise next month's. */
+export function expectedIncomeItems(income: readonly IncomeSourceSummary[], today: CalendarDate): UpcomingItem[] {
+  const thisMonth: YearMonth = { year: today.year, month: today.month };
+  return income.map((source) => {
+    const useThisMonth = source.status !== 'received' && source.phase !== 'after';
+    const amount = useThisMonth ? source.pendingPaise : source.expectedPaise;
+    return {
+      id: `income:${source.id}`,
+      title: source.name,
+      detail:
+        source.expectedBasis === 'net_profit'
+          ? `Expected profit, fees into ${source.accountName}`
+          : `Expected into ${source.accountName}`,
+      direction: 'in',
+      category: 'income',
+      amountPaise: amount,
+      when: {
+        kind: 'window',
+        month: useThisMonth ? thisMonth : addMonths(thisMonth, 1),
+        fromDay: source.window.fromDay,
+        toDay: source.window.toDay,
+      },
+      needsAttention: false,
+    };
+  });
 }
 
 export function buildDashboardSummary(snapshot: DashboardSnapshot): DashboardSummary {
@@ -150,6 +231,9 @@ export function buildDashboardSummary(snapshot: DashboardSnapshot): DashboardSum
   }
 
   const savingsPlanTotalPaise = sumPaise(snapshot.savingsPlan.map((line) => line.plannedPaise));
+  const { income, academy } = snapshot.income
+    ? buildIncomeSummary(snapshot.income.sources, snapshot.income.currentFlows, today)
+    : { income: [], academy: null };
 
   return {
     asOf: snapshot.asOf.toISOString(),
@@ -169,7 +253,9 @@ export function buildDashboardSummary(snapshot: DashboardSnapshot): DashboardSum
     savingsPlanTotalPaise,
     accounts: snapshot.accounts,
     goals: snapshot.goals.map((goal) => computeGoalProgress(goal, currentMonth)),
-    upcoming: sortUpcoming(snapshot.upcoming),
+    upcoming: sortUpcoming([...snapshot.upcoming, ...expectedIncomeItems(income, today)]),
+    income,
+    academy,
   };
 }
 
@@ -187,28 +273,9 @@ export function sortUpcoming(items: readonly UpcomingItem[]): UpcomingItem[] {
   });
 }
 
-export interface ExpectedIncomeInput {
-  id: string;
-  name: string;
-  expectedPaise: Paise;
-  window: DayWindow;
-  accountName: string;
-}
-
-export function expectedIncomeItem(today: CalendarDate, income: ExpectedIncomeInput): UpcomingItem {
-  return {
-    id: `income:${income.id}`,
-    title: income.name,
-    detail: `Expected into ${income.accountName}`,
-    direction: 'in',
-    category: 'income',
-    amountPaise: income.expectedPaise,
-    when: {
-      kind: 'window',
-      month: nextWindowMonth(today, income.window),
-      fromDay: income.window.fromDay,
-      toDay: income.window.toDay,
-    },
-    needsAttention: false,
-  };
+/** Next date a monthly recurring expense falls due (this month if not yet passed). */
+export function nextRecurringDate(today: CalendarDate, dayOfMonth: number): string {
+  const thisMonth: YearMonth = { year: today.year, month: today.month };
+  const month = today.day <= dayOfMonth ? thisMonth : addMonths(thisMonth, 1);
+  return `${formatYearMonthKey(month)}-${String(dayOfMonth).padStart(2, '0')}`;
 }

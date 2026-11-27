@@ -7,13 +7,14 @@ import {
   formatMonth,
   formatPercentBp,
 } from '@vfin/shared';
-import { ArrowDownLeft, CircleAlert, CreditCard, Landmark, Repeat } from 'lucide-react';
+import { ArrowDownLeft, CalendarClock, CircleAlert, CreditCard, Landmark, Repeat } from 'lucide-react';
+import { Link } from 'react-router';
 import { Panel, PanelHeader } from '@/components/ui/panel';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
 import { formatWhen } from './display';
 
-const UPCOMING_ICON = { credit_card: CreditCard, sip: Repeat, income: ArrowDownLeft } as const;
+const UPCOMING_ICON = { credit_card: CreditCard, sip: Repeat, income: ArrowDownLeft, recurring: CalendarClock } as const;
 
 export function UpcomingPanel({ items }: { items: UpcomingItem[] }) {
   return (
@@ -58,7 +59,7 @@ export function UpcomingPanel({ items }: { items: UpcomingItem[] }) {
   );
 }
 
-function goalStatusText(goal: GoalProgress): { text: string; tone: 'ok' | 'warn' | 'muted' } {
+export function goalStatusText(goal: GoalProgress): { text: string; tone: 'ok' | 'warn' | 'muted' } {
   switch (goal.status) {
     case 'complete':
       return { text: 'Reached', tone: 'ok' };
@@ -82,7 +83,12 @@ function goalStatusText(goal: GoalProgress): { text: string; tone: 'ok' | 'warn'
 export function GoalsPanel({ goals }: { goals: GoalProgress[] }) {
   return (
     <Panel aria-labelledby="goals-heading">
-      <PanelHeader id="goals-heading" title="Goals" hint="Only confirmed contributions count" />
+      <PanelHeader
+        id="goals-heading"
+        title="Goals"
+        hint="Only confirmed contributions count"
+        action={<Link to="/goals" className="shrink-0 text-sm font-medium text-accent hover:underline">Open</Link>}
+      />
       <ul className="flex flex-col gap-5">
         {goals.map((goal) => {
           const status = goalStatusText(goal);
@@ -128,6 +134,7 @@ export function SavingsPlanPanel({
       <PanelHeader
         id="savings-plan-heading"
         title="Savings plan"
+        action={<Link to="/budget" className="shrink-0 text-sm font-medium text-accent hover:underline">Plan</Link>}
         hint={
           <>
             <span className="num">{formatINR(totalPaise)}</span> a month planned for investing and goals

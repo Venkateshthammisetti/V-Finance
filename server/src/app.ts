@@ -6,6 +6,7 @@ import { type TokenVerifier } from './lib/firebase.js';
 import { currentUser, requireAuth } from './middleware/auth.js';
 import { HttpError, errorHandler, notFound } from './middleware/errors.js';
 import { requestLog } from './middleware/requestLog.js';
+import { financeRouter } from './routes/finance.js';
 import { type DashboardService } from './services/dashboardService.js';
 import { type UserService } from './services/userService.js';
 
@@ -19,6 +20,8 @@ export interface AppDeps {
   /** Requests per 15 minutes per IP on /api. */
   rateLimitPerWindow?: number;
   now?: () => Date;
+  /** Mount the MongoDB-backed finance routes (default true). */
+  financeRoutes?: boolean;
 }
 
 export function createApp(deps: AppDeps): express.Express {
@@ -40,6 +43,7 @@ export function createApp(deps: AppDeps): express.Express {
       },
       methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
       allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'],
+      exposedHeaders: ['Idempotent-Replayed'],
       maxAge: 600,
     }),
   );
@@ -73,8 +77,11 @@ export function createApp(deps: AppDeps): express.Express {
 
   api.get('/dashboard/summary', async (req, res) => {
     const user = currentUser(req);
-    res.json({ summary: await deps.dashboard.getSummary(user.id, now()) });
+    const summary = await deps.dashboard.getSummary(user.id, now());
+    res.json({ summary, imported: summary !== null });
   });
+
+  if (deps.financeRoutes !== false) api.use(financeRouter(now));
 
   app.use('/api/v1', api);
   app.use(notFound);

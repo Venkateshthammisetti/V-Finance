@@ -44,6 +44,7 @@ export const QUICK_ACTIONS: readonly QuickAction[] = [
 ];
 
 export const SECONDARY_NAV: readonly NavItem[] = [
+  { to: '/income', label: 'Income', icon: ArrowDownLeft },
+  { to: '/budget', label: 'Budget and allocation', icon: Wallet },
   { to: '/cards', label: 'Credit cards', icon: CreditCard },
-  { to: '/budget', label: 'Budget', icon: Wallet },
 ];

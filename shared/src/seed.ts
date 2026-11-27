@@ -83,6 +83,8 @@ export interface SeedBudgetLine {
   plannedPaise: Paise;
   /** Goal this line funds, when it funds one. */
   goalKey: string | null;
+  /** Allocation order: lower fills first. */
+  priority: number;
 }
 
 const GOLD: SeedGold = {
@@ -205,14 +207,14 @@ export const SEED_PROFILE = {
   ] satisfies SeedGoal[],
 
   budget: [
-    { key: 'personal', label: 'Personal expenses', kind: 'spend', plannedPaise: rupees(30_000), goalKey: null },
-    { key: 'mf_sip', label: 'Mutual fund SIP', kind: 'invest', plannedPaise: rupees(7_000), goalKey: null },
-    { key: 'gold_scheme', label: 'Gold scheme', kind: 'invest', plannedPaise: rupees(15_000), goalKey: null },
-    { key: 'emergency', label: 'Emergency fund', kind: 'save', plannedPaise: rupees(15_000), goalKey: 'emergency_fund' },
-    { key: 'car', label: 'Car savings', kind: 'save', plannedPaise: rupees(35_000), goalKey: 'car_down_payment' },
-    { key: 'house', label: 'House savings', kind: 'save', plannedPaise: rupees(30_000), goalKey: 'house_fund' },
-    { key: 'tax_reserve', label: 'Tax / business reserve', kind: 'reserve', plannedPaise: rupees(20_000), goalKey: null },
-    { key: 'buffer', label: 'Buffer', kind: 'buffer', plannedPaise: rupees(3_000), goalKey: null },
+    { key: 'personal', label: 'Personal expenses', kind: 'spend', plannedPaise: rupees(30_000), goalKey: null, priority: 0 },
+    { key: 'mf_sip', label: 'Mutual fund SIP', kind: 'invest', plannedPaise: rupees(7_000), goalKey: null, priority: 1 },
+    { key: 'gold_scheme', label: 'Gold scheme', kind: 'invest', plannedPaise: rupees(15_000), goalKey: null, priority: 2 },
+    { key: 'emergency', label: 'Emergency fund', kind: 'save', plannedPaise: rupees(15_000), goalKey: 'emergency_fund', priority: 4 },
+    { key: 'car', label: 'Car savings', kind: 'save', plannedPaise: rupees(35_000), goalKey: 'car_down_payment', priority: 5 },
+    { key: 'house', label: 'House savings', kind: 'save', plannedPaise: rupees(30_000), goalKey: 'house_fund', priority: 6 },
+    { key: 'tax_reserve', label: 'Tax / business reserve', kind: 'reserve', plannedPaise: rupees(20_000), goalKey: null, priority: 3 },
+    { key: 'buffer', label: 'Buffer', kind: 'buffer', plannedPaise: rupees(3_000), goalKey: null, priority: 0 },
   ] satisfies SeedBudgetLine[],
 } as const;
 
