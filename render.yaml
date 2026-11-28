@@ -5,7 +5,8 @@ services:
     runtime: node
     plan: free
     region: singapore
-    buildCommand: npm ci && npm run build -w @vfin/shared && npm run build -w @vfin/server
+    # NODE_ENV=production makes npm skip devDependencies; the build needs TypeScript.
+    buildCommand: npm ci --include=dev && npm run build -w @vfin/shared && npm run build -w @vfin/server
     startCommand: npm run start -w @vfin/server
     healthCheckPath: /health
     autoDeploy: true
